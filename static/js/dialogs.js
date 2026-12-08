@@ -2,13 +2,10 @@ import { $, api, errorText, getJson, state, t, toast } from "./core.js";
 import { renderAll } from "./view.js";
 import { download, runAction } from "./files.js";
 
-// A half-typed number in the TOC keeps the last good value instead of NaN.
 function finiteOr(text, fallback) {
   const n = Number(text);
   return Number.isFinite(n) ? n : fallback;
 }
-
-// ---------- page, bookmark and comment tools ----------
 
 export function bindPageTools() {
   $("#insert-blank").addEventListener("click", () => runAction(async () => {
@@ -36,7 +33,6 @@ export function showToolError(id, message) {
   el.textContent = message;
   el.hidden = false;
 }
-
 
 export async function openTocDialog() {
   $("#toc-error").hidden = true;
@@ -171,8 +167,6 @@ export async function refreshAfterAnnotChange() {
   await renderAnnotRows();
 }
 
-// ---------- read-only export ----------
-
 export function openReadonlyDialog() {
   $("#ro-error").hidden = true;
   $("#readonly-dialog").hidden = false;
@@ -229,7 +223,6 @@ export async function exportReadonly(event) {
     toast(t("readonly_done"));
   } catch (err) {
     // Server text stays out of the dialog, since validation errors can echo the typed passwords.
-    // The status code is enough to report a failure.
     showFormError(t("readonly_failed", { status: err.status || "network" }));
   }
 }

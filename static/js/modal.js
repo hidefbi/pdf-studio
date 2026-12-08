@@ -1,7 +1,3 @@
-// ---------- dialogs ----------
-// Every dialog gets the same keyboard behaviour here: Escape closes the top one,
-// Tab stays inside it, the first control gets focus, and focus goes back to
-// whatever opened it.
 
 const FOCUSABLE = [
   "button:not([disabled])",

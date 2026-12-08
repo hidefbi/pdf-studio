@@ -1,4 +1,3 @@
-"""Picture layers, moves and deletes, through the API and the browser."""
 from __future__ import annotations
 
 import base64
@@ -22,7 +21,6 @@ def test_picture_layers_move_delete_and_undo(server):
     path = server.data_dir / "docs" / doc / "current.pdf"
 
     def dark(rect):
-        """Dark pixels inside rect, read from the saved page as it looks on screen."""
         pdf = pymupdf.open(path)
         pix = pdf[0].get_pixmap(clip=pymupdf.Rect(rect), dpi=144)
         count = 0
@@ -82,7 +80,6 @@ def test_right_click_on_text_over_picture_opens_picture_menu(ui_small, server):
     ui = ui_small
     page = ui.page
     doc = doc_id_of(server.base, fixture("multi.pdf"))
-    # The picture covers the text line, so the text box sits on top of the picture.
     call(server.base, "POST", f"/api/docs/{doc}/ops", {"ops": [
         {"type": "image", "page": 0, "rect": SPOT, "image": make_png_uri()},
     ]})
@@ -104,7 +101,6 @@ def test_picture_menu_and_delete_key_in_browser(ui_small, server):
     ui = ui_small
     page = ui.page
     doc = doc_id_of(server.base, fixture("multi.pdf"))
-    # A free area: text lines sit above pictures in the page, so a picture over text cannot be clicked.
     op = {"ops": [{"type": "image", "page": 0, "rect": [400, 600, 520, 660], "image": make_png_uri()}]}
     call(server.base, "POST", f"/api/docs/{doc}/ops", op)
     page.evaluate(f"() => window.pdfStudio.openDoc('{doc}')")

@@ -1,8 +1,8 @@
 # PDF Studio
 
-PDF Studio is a PDF editor that runs on your own computer. You open it in a browser tab, edit your files there, and save them back to PDF. Nothing is uploaded anywhere. The server only listens on your machine.
+PDF Studio is a PDF editor that runs on your own computer. You open it in a browser tab, edit, and save back to PDF. Your files never leave your machine. The server only listens on localhost.
 
-It started as a way to change a few lines in a PDF without paying for a full desktop suite, and it has grown into a fairly complete editor. It can change existing text, add text and pictures, mark up pages, manage pages, and export to several formats.
+It started as a way to fix a few lines in a PDF without paying for a big suite. It now does text, pictures, markup, pages, watermarks, and a few export formats.
 
 ![Editing a page](docs/screenshots/overview.png)
 
@@ -135,16 +135,32 @@ Then run the tests.
 ## Project layout
 
 ```
-app/                 Python backend (FastAPI and PyMuPDF)
-static/              Browser front end (HTML, CSS, ES modules in static/js)
-static/locales/      English, Simplified Chinese, Japanese and Korean text
-tests/               pytest and Playwright tests, with sample PDFs
-docs/                Screenshots for this README
-start.command        Starts the app on macOS
-stop.command         Stops the app
-install-ocr.command  Adds OCR (optional)
-requirements*.in     What the app needs
-requirements*.txt    Pinned versions, with hashes
+app/
+  main.py           FastAPI app, security middleware, routers
+  config.py         Paths and limits
+  store.py          Saved documents, undo history, page cache
+  documents.py      Upload, info, delete, extract, merge
+  pages.py          Page images, text lines, images, search, blank pages
+  text.py           Fonts, wrapping, placing new text
+  ops.py            Edit operations: text, pictures, redaction
+  edit.py           Apply edits, undo, redo
+  ocr.py            Text recognition for scanned pages
+  export.py         PDF, read-only PDF, Word, text, PNG and ZIP
+  watermark.py      Watermark rules and drawing
+  annots.py         Bookmarks and annotations
+  fonts.py          Uploaded fonts
+  session.py        Browser heartbeat and auto-stop
+  linetext.py       Finds and removes lines in page content
+  version.py        Version number
+static/             Browser front end (HTML, CSS, ES modules in static/js)
+static/locales/     English, Simplified Chinese, Japanese and Korean text
+tests/              pytest and Playwright tests, with sample PDFs
+docs/               Screenshots for this README
+start.command       Starts the app on macOS
+stop.command        Stops the app
+install-ocr.command Adds OCR (optional)
+requirements*.in    What the app needs
+requirements*.txt   Pinned versions, with hashes
 ```
 
 ## Contributing

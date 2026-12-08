@@ -1,8 +1,6 @@
 import { $, API_HEADERS, CLIENT_KEY, HEARTBEAT_MS, api, state, endEdit } from "./core.js";
 import { takeNudgeOps } from "./selection.js";
 
-// ---------- lifecycle ----------
-
 export function newId() {
   return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
@@ -28,7 +26,6 @@ export function showStopped() {
   $("#stopped").hidden = false;
 }
 
-// One lost beat is normal (a sleeping laptop, a busy disk). Only a run of misses means the server is gone.
 const HEARTBEAT_MISSES = 3;
 let heartbeatMisses = 0;
 
@@ -61,7 +58,6 @@ export function startLifecycle() {
   });
 }
 
-// Commit an unconfirmed edit or a pending arrow move when the page is closed, so nothing is lost.
 export function commitPendingOnExit() {
   let ops = takeNudgeOps();
   if (state.edit && state.docId) {

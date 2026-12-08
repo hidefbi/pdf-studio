@@ -23,7 +23,6 @@ let marqueeLines = [];
 let marqueeBound = false;
 
 export async function drawTextLayer() {
-  // A new page is on screen, so any move ghosts can go.
   clearGhosts();
   const run = ++layerRun;
   const layer = $("#textlayer");
@@ -38,10 +37,8 @@ export async function drawTextLayer() {
   layer.style.height = `${img.clientHeight}px`;
   const lines = await ensureLines();
   const images = await ensureImages();
-  // A newer call has started since this one (tool or page changed), so it owns the layer.
   if (run !== layerRun || (state.tool !== "replace" && state.tool !== "select")) return;
   layer.replaceChildren();
-  // Pictures sit under the text boxes, so text on top of a picture is still clickable.
   if (state.tool === "select") {
     images.forEach((pic) => {
       const box = document.createElement("div");
@@ -64,8 +61,6 @@ export async function drawTextLayer() {
   restoreSelection(lines);
   restoreImageSelection(images);
 }
-
-// ---------- selection, multi-line selection and floating style bar ----------
 
 export const BOLD_NAME = /bold|black|heavy|semibold|demi/i;
 export const ITALIC_NAME = /italic|oblique/i;
@@ -105,7 +100,6 @@ export function unionBox(items) {
 export function alignOf(ln) {
   const b = ln.block;
   if (!b) return null;
-  // A one-line block has no paragraph width to align to.
   if (Math.abs((b[3] - b[1]) - (ln.bbox[3] - ln.bbox[1])) < 2) return null;
   const tol = 1.5;
   if (Math.abs(ln.bbox[0] - b[0]) < tol) return "left";
@@ -123,12 +117,10 @@ export function selectionAlign(items) {
   return null;
 }
 
-// Sizes are shown and stepped in whole points.
 export function roundedSize(size) {
   return Math.max(1, Math.round(size));
 }
 
-// Most common size wins; on a tie the bigger one does.
 export function majoritySize(items) {
   const counts = new Map();
   items.forEach((ln) => {
@@ -167,7 +159,6 @@ export function selectOnly(ln) {
   setSelection([ln], ln);
 }
 
-// Same as cut, minus the clipboard.
 export function deleteSelection() {
   flushNudge();
   const items = selectedItems();
@@ -244,7 +235,6 @@ export function extendSelection(lines, ln, range, toggle) {
   selectOnly(ln);
 }
 
-// Lines barely move on redraw, so match on height first.
 export function nearestLine(lines, bbox, used) {
   const cy = (b) => (b[1] + b[3]) / 2;
   const cx = (b) => (b[0] + b[2]) / 2;
@@ -260,7 +250,6 @@ export function nearestLine(lines, bbox, used) {
   return best;
 }
 
-// Lines are re-read on redraw, so the selection is matched by place.
 export function clearTextSelection() {
   state.selected = null;
   syncSelectionDom();
@@ -287,7 +276,6 @@ export function restoreSelection(lines) {
     clearTextSelection();
     return;
   }
-  // Same lines after a redraw, so keep the size the user is stepping from.
   const size = sel.size ?? majoritySize(found);
   state.selected = { page: state.page, items: found, anchor: anchor || found[found.length - 1], size };
   syncSelectionDom();
@@ -310,20 +298,17 @@ export function bindLineBox(box, ln, lines) {
   });
   box.addEventListener("click", (e) => {
     if (boxIsStale()) return;
-    // Modifier clicks only change the selection.
     if (state.tool === "replace" && !(e.shiftKey || e.metaKey || e.ctrlKey)) openLineEditor(ln);
   });
   box.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     if (boxIsStale()) return;
-    // Over a picture the picture menu still wins.
     const picture = state.tool === "select" ? pictureUnderPoint(e) : null;
     if (picture) {
       selectImage(imageOfBox(picture));
       showImageMenu(e.clientX, e.clientY);
       return;
     }
-    // Right-click selects the line unless it is already in the selection, then offers delete.
     if (!isSelected(ln)) selectOnly(ln);
     showTextMenu(e.clientX, e.clientY);
   });
@@ -337,7 +322,6 @@ export function clearGhosts() {
   movingGhosts = [];
 }
 
-// Line boxes are drawn from the last redraw, so while a move is pending they point at old places.
 function boxIsStale() {
   return Boolean(nudge) || writesBusy();
 }
@@ -367,7 +351,6 @@ export function startGroupMove(e, pressed) {
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
     if (Math.hypot(dx, dy) > SELECT_SLOP) {
-      // The ghosts stay until the moved page is drawn, so the text does not jump back first.
       movingGhosts = ghosts;
       setTimeout(() => { if (movingGhosts === ghosts) clearGhosts(); }, 4000);
       const s = scaleFactor();
@@ -381,7 +364,6 @@ export function startGroupMove(e, pressed) {
   window.addEventListener("pointerup", onUp);
 }
 
-// The layer lives as long as the page, so the listener is added once and reads the current lines.
 export function bindMarquee(layer, lines) {
   marqueeLines = lines;
   if (marqueeBound) return;
@@ -442,14 +424,12 @@ export function shiftBox(b, dx, dy) {
   return [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy];
 }
 
-// ---------- moves ----------
 // A drag moves its lines once, on drop. Arrow keys add up an offset while the key is
 // held and move the lines when the keys go quiet, so a held key is one move and one undo step.
 const NUDGE_IDLE_MS = 200;
 const ARROW_DIRS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 let nudge = null; // { items, page, dx, dy, ghosts, timer }
 
-// Clamped to the page, so a move cannot push lines off it.
 function clampMove(items, page, dx, dy) {
   const size = state.info.pages[page];
   const box = unionBox(items);
@@ -468,7 +448,6 @@ function dropGhosts(list) {
   movingGhosts = movingGhosts.filter((g) => !list.includes(g));
 }
 
-// Erase the old lines and write them again at the new place, as one batch.
 export function moveOps(items, page, dx, dy) {
   const ops = items.map((ln) => ({ type: "erase_text", page, rect: ln.bbox, origin: ln.origin }));
   items.forEach((ln) => ops.push({
@@ -489,8 +468,6 @@ export function moveOps(items, page, dx, dy) {
   return ops;
 }
 
-// dx and dy are PDF points. The selection moves now, so the next gesture starts from where
-// the text is going. The write waits its turn in the write queue.
 function enqueueMove(items, page, dx, dy) {
   state.selected = {
     page,
@@ -507,7 +484,6 @@ function enqueueMove(items, page, dx, dy) {
   });
 }
 
-// Drag drop. dx and dy are PDF points.
 export function moveLines(items, dx, dy) {
   flushNudge();
   const page = state.page;
@@ -524,8 +500,6 @@ function startNudge() {
   nudge = { items, page: state.page, dx: 0, dy: 0, ghosts: makeGhosts(items), timer: 0 };
 }
 
-// Commits the offset that arrow keys built up, if there is one. Anything that changes the
-// selection or writes to the page calls this first, so the move lands before that action.
 export function flushNudge() {
   if (!nudge) return;
   const { items, page, dx, dy, ghosts, timer } = nudge;
@@ -535,13 +509,11 @@ export function flushNudge() {
     ghosts.forEach((g) => g.remove());
     return;
   }
-  // The ghosts stay until the moved page is drawn, same as a drag.
   movingGhosts = movingGhosts.concat(ghosts);
   setTimeout(() => dropGhosts(ghosts), 4000);
   runAction(() => enqueueMove(items, page, dx, dy));
 }
 
-// Page exit: hands back the ops for a pending offset, to send with keepalive.
 export function takeNudgeOps() {
   if (!nudge) return [];
   const { items, page, dx, dy, ghosts, timer } = nudge;
@@ -551,9 +523,6 @@ export function takeNudgeOps() {
   return tinyMove(dx, dy) ? [] : moveOps(items, page, dx, dy);
 }
 
-// Arrow keys move the selection one point at a time, ten with Shift. The preview follows
-// the keys right away, and the move is sent once the keys have been quiet for a moment.
-// Returns true when the key moved the selection, so the caller skips paging.
 export function arrowNudge(e) {
   const dir = ARROW_DIRS[e.key];
   if (!dir || e.ctrlKey || e.metaKey || e.altKey) return false;
@@ -572,7 +541,6 @@ export function arrowNudge(e) {
   return true;
 }
 
-// Keys, paste and the pointer position for the selection. Bound once at startup.
 export function bindSelectionKeys() {
   bindPictureMenu();
   bindTextMenu();
@@ -611,7 +579,6 @@ export function bindSelectionKeys() {
         if (lines.length) setSelection(lines.slice(), lines[0]);
       }).catch(showError);
     }
-    // Copy and cut need a selection. Paste comes in as a paste event, see onPasteEvent.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !state.editor && !editable && state.info) {
       const key = e.key.toLowerCase();
       if ((key === "c" || key === "x") && selectedItems().length) {

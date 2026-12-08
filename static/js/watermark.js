@@ -2,10 +2,6 @@ import { $, api, errorText, getJson, state, t, toast } from "./core.js";
 import { runAction } from "./files.js";
 import { renderAll } from "./view.js";
 
-// ---------- watermarks ----------
-// Rules are saved with the document. The page shows them, exports include them unless told otherwise.
-// Hiding is a viewing choice only, so it is kept in this browser and never touches the file.
-
 const MAX_RULES = 5;
 const HIDE_KEY = "pdfstudio.watermarks";
 const PAGES = /^(all|\d+(-\d+)?(,\d+(-\d+)?)*)$/;
@@ -36,7 +32,6 @@ export function watermarkOpen() {
   return draft !== null;
 }
 
-// Page and thumbnail URLs add this, so a hidden or editing view asks for clean pages.
 export function watermarkQuery() {
   return hidden || draft !== null ? "&watermark=0" : "";
 }
@@ -82,7 +77,6 @@ async function openWatermarkDialog() {
   $("#wm-error").hidden = true;
   $("#watermark-dialog").hidden = false;
   fillForm();
-  // The page redraws without saved watermarks, so the draft preview is the only copy on screen.
   renderAll();
 }
 
@@ -174,7 +168,6 @@ async function saveWatermarks(event) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ rules: draft }),
     });
-    // The revision in the document info changes, so the pages are fetched again with the new rules.
     state.info = await getJson(`/api/docs/${state.docId}`);
     closeWatermarkDialog();
     toast(t("watermark_saved"));
@@ -189,8 +182,6 @@ function showWmError(message) {
   el.hidden = false;
 }
 
-// ---------- draft preview (only while the dialog is open) ----------
-
 const clamp = (n, low, high) => (Number.isFinite(n) ? Math.min(high, Math.max(low, n)) : low);
 
 function onPage(spec, index) {
@@ -202,7 +193,6 @@ function onPage(spec, index) {
   });
 }
 
-// Copies are placed with the same grid and rotation as the server, so the draft looks close to the result.
 // Rotation is mirrored because CSS turns clockwise for positive angles.
 export function renderWatermarkPreview() {
   const box = $("#wm-preview");

@@ -1,4 +1,3 @@
-"""The page only shows "server stopped" after several heartbeats in a row fail."""
 from __future__ import annotations
 
 from playwright.sync_api import expect

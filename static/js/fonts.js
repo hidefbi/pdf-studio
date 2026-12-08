@@ -2,8 +2,6 @@ import { $, api, getJson, showError, state, t, toast } from "./core.js";
 import { MAX_FONT_MB } from "./files.js";
 import { CJK_FONT } from "./editor.js";
 
-// ---------- fonts ----------
-
 export function renderFontSelect() {
   const sel = $("#font");
   const current = sel.value || "auto";
@@ -25,8 +23,6 @@ export async function loadFonts() {
   state.fonts = await getJson("/api/fonts");
   renderFontSelect();
 }
-
-// ---------- font manager ----------
 
 export const previewFaces = new Set();
 

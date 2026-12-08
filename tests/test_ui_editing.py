@@ -1,4 +1,3 @@
-"""Browser tests for inline editing: font choice, click-away save, clipboard."""
 from __future__ import annotations
 
 from support import call, click_line, fixture, fonts_with, open_file, saved_pdf, saved_text

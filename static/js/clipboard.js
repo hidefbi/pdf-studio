@@ -5,13 +5,8 @@ import { runAction } from "./files.js";
 import { currentColor, currentSize } from "./toolbar.js";
 import { clearSelection, flushNudge, selectedItems, shiftBox, unionBox } from "./selection.js";
 
-// ---------- text clipboard ----------
-
-// Plain text we put on the system clipboard lately. A paste that finds one of these
-// gets our own lines, even when the system copy is a little behind.
 const ownTexts = [];
 
-// Lines keep their font and color in-app. The plain text also goes to the system clipboard.
 export function copySelection(cut) {
   flushNudge();
   const items = selectedItems();
@@ -44,7 +39,6 @@ export function pointerInPage() {
   return toPdf(p[0], p[1]);
 }
 
-// Text from another app lands as new text in the current font. Our own copy keeps its format.
 export async function pasteText(text) {
   const page = state.info.pages[state.page];
   const size = currentSize(12);
@@ -65,7 +59,6 @@ export async function pasteText(text) {
   }]);
 }
 
-// Cmd+V and Ctrl+V fire a paste event, so this only runs on the user's own key press.
 export function onPasteEvent(e) {
   if (e.target.matches("input, select, textarea") || e.target.isContentEditable) return;
   if (!state.info || state.editor) return;
@@ -99,7 +92,6 @@ export async function pasteClipboard() {
     origin: [ln.origin[0] + dx, ln.origin[1] + dy],
     block: ln.block ? shiftBox(ln.block, dx, dy) : null,
   }));
-  // Same as a move: the redraw matches the selection by place.
   state.selected = { page: state.page, items, anchor: null };
   await applyOps(items.map((ln) => ({
     type: "write_text",

@@ -6,8 +6,6 @@ import { drawTextLayer, ensureLines, clearSelection, flushNudge } from "./select
 import { hideStyleBar } from "./stylebar.js";
 import { currentColor, currentSize } from "./toolbar.js";
 
-// ---------- drawing and tools ----------
-
 export function setTool(tool) {
   hideStyleBar();
   state.tool = tool;
@@ -37,10 +35,8 @@ export function drawPreview() {
   svg.replaceChildren(...(shape ? [shape] : []));
 }
 
-// Pages moving, turning or going away make the selection point at the wrong place.
 const RELAYOUT_OPS = new Set(["delete_page", "move_page", "rotate_page"]);
 
-// Every write goes through one queue, so the server gets them in the order they were made.
 let writeQueue = Promise.resolve();
 let pendingWrites = 0;
 
@@ -51,7 +47,6 @@ export function queueWrite(job) {
   return run;
 }
 
-// True while a write is waiting or running. The lines on screen are out of date then.
 export function writesBusy() {
   return pendingWrites > 0;
 }
@@ -61,7 +56,6 @@ export function applyOps(ops) {
   return queueWrite(() => sendOps(ops));
 }
 
-// Sends one batch and redraws. Called from the queue, so it never waits on the queue itself.
 export async function sendOps(ops) {
   state.keepScroll = scrollSnapshot();
   if (ops.some((op) => RELAYOUT_OPS.has(op.type))) clearSelection();
@@ -71,7 +65,6 @@ export async function sendOps(ops) {
   renderAll(pagesTouched(ops));
 }
 
-// Only the pages an edit names need a new thumbnail. Page moves and deletes redraw them all.
 function pagesTouched(ops) {
   if (ops.some((op) => RELAYOUT_OPS.has(op.type))) return null;
   return [...new Set(ops.map((op) => op.page))];
@@ -99,7 +92,6 @@ export async function finishTool(drag) {
         size,
         color: $("#color").value,
         bg: "transparent",
-        // Read at confirm time, so edits made while typing count.
         onCommit: (value, settings) =>
           value.trim()
             ? [{ type: "text", page, rect: r, text: value, font: fontKey(), size: currentSize(size), color: hexToRgb(currentColor()), tracking: settings.kerning, leading: settings.leading }]

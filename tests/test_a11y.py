@@ -1,4 +1,3 @@
-"""Keyboard use of the dialogs and the file buttons."""
 from __future__ import annotations
 
 import json

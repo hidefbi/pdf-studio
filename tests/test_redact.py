@@ -1,4 +1,3 @@
-"""Redact removes text, pictures, drawings and comments in the area, and drops the undo history."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -45,7 +44,6 @@ def left_in_area(base: str, doc: str):
     pdf = saved_pdf(base, doc)
     try:
         area = pymupdf.Rect(AREA)
-        # Only the blue drawing counts; the redaction leaves its own cover fill behind.
         drawings = [d for d in pdf[0].get_drawings() if area.intersects(d["rect"]) and d.get("fill") == (0, 0, 1)]
         notes = [a for a in pdf[0].annots() or [] if area.intersects(a.rect)]
         return drawings, notes

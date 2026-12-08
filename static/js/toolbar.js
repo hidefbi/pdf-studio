@@ -1,8 +1,6 @@
 import { $, PALETTE, SIZE_STEPS, state, endEdit } from "./core.js";
 import { scaleFactor } from "./view.js";
 
-// ---------- font size and color ----------
-
 export function currentSize(fallback = 12) {
   const v = Number($("#size").value);
   return v > 0 ? v : fallback;

@@ -41,10 +41,7 @@ export const state = {
   pointer: null,
 };
 
-// ---------- helpers ----------
-
 export async function api(path, options = {}) {
-  // Every call from this app carries the header, so the server accepts writes.
   const headers = { ...(options.headers || {}), "X-PDF-Studio": "1" };
   const res = await fetch(path, { ...options, headers });
   if (!res.ok) {
@@ -52,7 +49,6 @@ export async function api(path, options = {}) {
     try {
       message = (await res.json()).detail || message;
     } catch (_) { /* keep status text */ }
-    // Validation errors come back as a list. A plain line is enough for those.
     if (typeof message !== "string") message = "invalid request";
     const error = new Error(message);
     error.status = res.status;
@@ -88,8 +84,6 @@ export function toast(message, isError = false) {
   toast.timer = setTimeout(() => (el.className = "toast"), 3500);
 }
 
-// Server messages are English text. Each one has a translation in the locale files,
-// keyed by the same text, so t() falls back to the English when a translation is missing.
 export function errorText(err) {
   return t(err.message || String(err));
 }
@@ -98,7 +92,6 @@ export function showError(err) {
   toast(errorText(err), true);
 }
 
-// The inline text edit that is open, if any (see startEditor in editor.js).
 export function endEdit(save) {
   if (state.edit) state.edit.finish(save);
 }
@@ -124,8 +117,6 @@ export function readAsDataUrl(file) {
     reader.readAsDataURL(file);
   });
 }
-
-// ---------- locale ----------
 
 export async function setLocale(lang) {
   state.locale = await getJson(`/locales/${lang}.json`);

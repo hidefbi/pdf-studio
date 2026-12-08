@@ -1,4 +1,3 @@
-"""Starts one PDF Studio server per test session, and a browser page per UI test."""
 from __future__ import annotations
 
 import os

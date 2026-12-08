@@ -1,4 +1,3 @@
-"""The four languages must have the same keys, and the picker must list them."""
 import json
 import re
 from pathlib import Path
@@ -21,10 +20,9 @@ def test_language_picker_lists_every_locale_file():
 
 
 def test_every_server_message_has_a_translation():
-    """The UI shows server messages in the chosen language, so each one needs an entry."""
     texts = set()
-    for name in ("main.py", "linetext.py"):
-        code = (ROOT / "app" / name).read_text(encoding="utf-8")
+    for path in sorted((ROOT / "app").glob("*.py")):
+        code = path.read_text(encoding="utf-8")
         texts.update(re.findall(r'HTTPException\(\d+, "([^"]+)"', code))
         texts.update(re.findall(r'ValueError\("([^"]+)"\)', code))
         texts.update(re.findall(r'_save_upload\([^\n]*"([^"]+)"\)', code))

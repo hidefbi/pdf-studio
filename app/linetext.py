@@ -1,26 +1,14 @@
-"""Takes one line of text out of a page's content stream.
-
-Only the glyphs of that line are removed. Nothing is painted over the
-page, so text around the line stays as it was, even where the two overlap.
-The page text is compared before and after, and if anything else changed
-the edit is refused.
-
-Anything this module does not understand raises ValueError with the
-generic message below.
-"""
-
 from __future__ import annotations
 
 import re
 
-import fitz
+import pymupdf
 
 REFUSED = "this text cannot be changed safely"
 MATCH_TOL = 0.3  # points between a glyph origin and the text origin
 CHECK_TOL = 0.05  # points allowed when the page text is compared again
 IDENTITY = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
-# Standard 14 fonts, by the names PyMuPDF uses for them.
 BASE14 = {
     b"Helvetica": "helv", b"Helvetica-Bold": "hebo", b"Helvetica-Oblique": "heit",
     b"Helvetica-BoldOblique": "hebi", b"Times-Roman": "tiro", b"Times-Bold": "tibo",
@@ -35,10 +23,8 @@ NUMBER = re.compile(rb"[+-]?(?:\d+\.?\d*|\.\d+)")
 INLINE_ID = re.compile(rb"\sID(?=\s)")
 INLINE_EI = re.compile(rb"\sEI(?=\s|$)")
 
-
 def _refuse():
     raise ValueError(REFUSED)
-
 
 class _Tok:
     __slots__ = ("kind", "value", "start", "end")
@@ -49,7 +35,6 @@ class _Tok:
         self.start = start
         self.end = end
 
-
 class _Ins:
     __slots__ = ("op", "operands", "start", "end")
 
@@ -59,18 +44,14 @@ class _Ins:
         self.start = start
         self.end = end
 
-
-# ---------- reading the syntax ----------
-
 def _literal(data: bytes, i: int):
-    """Reads a (...) string that starts at i. Returns the bytes and the index after it."""
     out = bytearray()
     depth = 0
     i += 1
     n = len(data)
     while i < n:
         c = data[i]
-        if c == 0x5C:  # backslash
+        if c == 0x5C:
             i += 1
             if i >= n:
                 break
@@ -103,9 +84,7 @@ def _literal(data: bytes, i: int):
         i += 1
     _refuse()
 
-
 def _inline_end(data: bytes, pos: int) -> int:
-    """Skips an inline image (BI ... ID data EI). Returns the index after EI."""
     found = INLINE_ID.search(data, pos)
     if not found:
         _refuse()
@@ -114,15 +93,13 @@ def _inline_end(data: bytes, pos: int) -> int:
         _refuse()
     return end.end()
 
-
 def _lex(data: bytes):
-    """Splits a content stream or an object into tokens, each with its byte span."""
     i, n = 0, len(data)
     while i < n:
         c = data[i]
         if c in SPACE:
             i += 1
-        elif c == 0x25:  # comment
+        elif c == 0x25:
             while i < n and data[i] not in b"\r\n":
                 i += 1
         elif data[i:i + 2] == b"<<":
@@ -135,7 +112,7 @@ def _lex(data: bytes):
             start = i
             value, i = _literal(data, i)
             yield _Tok("str", value, start, i)
-        elif c == 0x3C:  # <hex>
+        elif c == 0x3C:
             start = i
             end = data.find(b">", i)
             if end < 0:
@@ -152,7 +129,7 @@ def _lex(data: bytes):
         elif c in b"[]":
             yield _Tok(chr(c), None, i, i + 1)
             i += 1
-        elif c == 0x2F:  # /name
+        elif c == 0x2F:
             start = i
             j = i + 1
             while j < n and data[j] not in SPACE and data[j] not in DELIMS:
@@ -176,9 +153,7 @@ def _lex(data: bytes):
             else:
                 yield _Tok("op", word, start, j)
 
-
 def _read(toks, i):
-    """Reads one value that starts at toks[i]. Returns the value and the next index."""
     tok = toks[i]
     if tok.kind in ("[", "<<"):
         close = "]" if tok.kind == "[" else ">>"
@@ -195,9 +170,7 @@ def _read(toks, i):
         return ref, i + 3
     return tok, i + 1
 
-
 def _instructions(data: bytes):
-    """Groups a content stream into operators with their operands."""
     toks = list(_lex(data))
     ins, operands = [], []
     i = 0
@@ -218,9 +191,7 @@ def _instructions(data: bytes):
         i += 1
     return ins
 
-
 def _nums(items, count):
-    """The last `count` operands, all of them numbers."""
     if len(items) < count:
         _refuse()
     picked = items[-count:]
@@ -228,27 +199,20 @@ def _nums(items, count):
         _refuse()
     return [t.value for t in picked]
 
-
 def _mul(a, b):
-    """Row-vector product, the way PDF writes matrices: a first, then b."""
     return (a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3],
             a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3],
             a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5])
 
-
-# ---------- objects in the file (fonts and their widths) ----------
-
-def _object(doc: fitz.Document, xref: int):
+def _object(doc: pymupdf.Document, xref: int):
     text = doc.xref_object(xref, compressed=False)
     node, _ = _read(list(_lex(text.encode("latin-1", "replace"))), 0)
     return node
-
 
 def _deref(doc, node):
     if node is not None and node.kind == "ref":
         return _object(doc, node.value[0])
     return node
-
 
 def _get(doc, dct, key):
     if dct is None or dct.kind != "dict":
@@ -259,7 +223,6 @@ def _get(doc, dct, key):
             return _deref(doc, items[k + 1])
     return None
 
-
 def _number_of(doc, dct, key, default):
     node = _get(doc, dct, key)
     if node is None:
@@ -267,7 +230,6 @@ def _number_of(doc, dct, key, default):
     if node.kind != "num":
         _refuse()
     return node.value
-
 
 def _numbers(node):
     if node is None or node.kind != "arr":
@@ -279,13 +241,10 @@ def _numbers(node):
         out.append(item.value)
     return out
 
-
 def _singles(data: bytes):
     return [(i, i + 1, data[i:i + 1]) for i in range(len(data))]
 
-
 class _Simple:
-    """One byte per glyph. Widths come from /Widths, or from the built-in metrics."""
 
     def __init__(self, doc, font):
         enc = _get(doc, font, b"Encoding")
@@ -301,7 +260,7 @@ class _Simple:
             name = base.value.split(b"+", 1)[-1] if base is not None and base.kind == "name" else None
             if name not in BASE14 or not self.win_ansi:
                 _refuse()
-            self.metrics = fitz.Font(BASE14[name])
+            self.metrics = pymupdf.Font(BASE14[name])
 
     def split(self, data: bytes):
         return _singles(data)
@@ -325,9 +284,7 @@ class _Simple:
         except UnicodeDecodeError:
             return None
 
-
 class _Composite:
-    """Two bytes per glyph. Identity-H, or a UTF-16 CMap where the code is the character."""
 
     def __init__(self, doc, font):
         enc = _get(doc, font, b"Encoding")
@@ -347,7 +304,6 @@ class _Composite:
         self.ranges = []
         w = _get(doc, cid, b"W")
         if w is not None:
-            # Widths are keyed by CID. Only Identity-H maps a code straight to a CID.
             if self.unicode or w.kind != "arr":
                 _refuse()
             items = w.value
@@ -391,7 +347,6 @@ class _Composite:
             return chr(value)
         return None
 
-
 def _font_model(doc, xref: int):
     font = _object(doc, xref)
     subtype = _get(doc, font, b"Subtype")
@@ -402,9 +357,6 @@ def _font_model(doc, xref: int):
     if subtype.value == b"Type0":
         return _Composite(doc, font)
     _refuse()
-
-
-# ---------- where each glyph is drawn ----------
 
 class _Glyph:
     __slots__ = ("origin", "char", "adjust", "known", "tc", "tfs")
@@ -417,12 +369,7 @@ class _Glyph:
         self.tc = tc
         self.tfs = tfs
 
-
 def _walk(doc, ins_list, font_xrefs, page_matrix):
-    """Works out where every glyph is drawn, in the same space as the page text.
-
-    Returns the glyphs, and for each text operator its font model and glyph indexes.
-    """
     glyphs = []
     per_ins = {}
     models = {}
@@ -454,7 +401,6 @@ def _walk(doc, ins_list, font_xrefs, page_matrix):
             dev = _mul(_mul(trm, st["ctm"]), page_matrix)
             width = model.width(code) if model is not None else None
             char = model.char(code) if model is not None else None
-            # An unknown width leaves this glyph and the ones after it unsure of their place.
             known = width is not None and bool(tfs)
             if width is None:
                 width = 0.0
@@ -531,9 +477,7 @@ def _walk(doc, ins_list, font_xrefs, page_matrix):
                 show(index, args[-1].value)
     return glyphs, per_ins
 
-
 def _walk_page(doc, page):
-    """Parses one page: its content bytes, instructions, glyphs and per-operator index."""
     data = page.read_contents()
     ins_list = _instructions(data)
     fonts = {}
@@ -543,21 +487,14 @@ def _walk_page(doc, page):
     glyphs, per_ins = _walk(doc, ins_list, fonts, tuple(page.transformation_matrix))
     return data, ins_list, glyphs, per_ins
 
-
-def spacing_map(doc: fitz.Document, index: int) -> list:
-    """Letter spacing of every glyph on a page, as (origin, 1/1000 em) pairs.
-
-    A page that cannot be read gives an empty list, so lines just keep their defaults.
-    """
+def spacing_map(doc: pymupdf.Document, index: int) -> list:
     try:
         _, _, glyphs, _ = _walk_page(doc, doc[index])
     except Exception:
         return []
     return [(g.origin, round(g.tc / g.tfs * 1000.0)) for g in glyphs if g.tfs]
 
-
 def _match(targets, glyphs):
-    """Pairs each character of the line with the glyph drawn at the same place."""
     buckets = {}
     for gi, g in enumerate(glyphs):
         buckets.setdefault(round(g.origin[1]), []).append(gi)
@@ -584,18 +521,11 @@ def _match(targets, glyphs):
         chosen[best[1]] = char
     return chosen
 
-
 def _fmt(value: float) -> str:
     text = ("%.4f" % value).rstrip("0").rstrip(".")
     return "0" if text in ("", "-0") else text
 
-
 def _rebuild(ins, model, indexes, glyphs, removed):
-    """Writes one text operator again as a TJ array.
-
-    A removed glyph becomes a spacing number of the same width, so the glyphs
-    after it stay where they were.
-    """
     args = ins.operands
     items = args[-1].value if ins.op == b"TJ" else [args[-1]]
     split = model.split if model is not None else _singles
@@ -631,9 +561,6 @@ def _rebuild(ins, model, indexes, glyphs, removed):
     parts.append("[%s] TJ" % " ".join(body))
     return " ".join(parts).encode("latin-1")
 
-
-# ---------- the page text, before and after ----------
-
 def _find_line(raw, bbox, origin):
     for block in raw.get("blocks", []):
         if block.get("type") != 0:
@@ -648,7 +575,6 @@ def _find_line(raw, bbox, origin):
                     return [ch for sp in line["spans"] for ch in sp.get("chars", [])]
     return None
 
-
 def _visible(raw):
     out = []
     for block in raw.get("blocks", []):
@@ -661,9 +587,7 @@ def _visible(raw):
                         out.append((ch["c"], tuple(ch["origin"])))
     return out
 
-
 def _take(pool: dict, char: str, origin) -> bool:
-    """Removes one character from the pool that sits at origin, within CHECK_TOL."""
     x, y = origin
     for dx in (-1, 0, 1):
         for dy in (-1, 0, 1):
@@ -674,7 +598,6 @@ def _take(pool: dict, char: str, origin) -> bool:
                     return True
     return False
 
-
 def _same_chars(expected, actual) -> bool:
     if len(expected) != len(actual):
         return False
@@ -683,8 +606,7 @@ def _same_chars(expected, actual) -> bool:
         pool.setdefault((char, round(x), round(y)), []).append((x, y))
     return all(_take(pool, char, origin) for char, origin in expected)
 
-
-def _remove_lines(doc: fitz.Document, index: int, lines_in) -> None:
+def _remove_lines(doc: pymupdf.Document, index: int, lines_in) -> None:
     page = doc[index]
     raw = page.get_text("rawdict")
     found = []
@@ -693,7 +615,6 @@ def _remove_lines(doc: fitz.Document, index: int, lines_in) -> None:
         line = _find_line(raw, bbox, origin)
         if line is None:
             _refuse()
-        # The same line named twice is taken once.
         key = tuple((ch["c"], tuple(ch["origin"])) for ch in line)
         if key in seen:
             continue
@@ -701,7 +622,6 @@ def _remove_lines(doc: fitz.Document, index: int, lines_in) -> None:
         found.append((bbox, origin, line))
     before = _visible(raw)
 
-    # One parse of the page for all the lines, instead of one per line.
     data, ins_list, glyphs, per_ins = _walk_page(doc, page)
     targets = []
     removed = set()
@@ -709,8 +629,6 @@ def _remove_lines(doc: fitz.Document, index: int, lines_in) -> None:
         line_targets = [(ch["c"], tuple(ch["origin"]), not ch["c"].strip()) for ch in line]
         targets.extend(line_targets)
         mine = set(_match(line_targets, glyphs))
-        # MuPDF leaves out a glyph that overprints the one before it, so take
-        # those too when they sit on the line's baseline inside its box.
         for model, indexes in per_ins.values():
             if not any(gi in mine for gi in indexes):
                 continue
@@ -763,13 +681,7 @@ def _remove_lines(doc: fitz.Document, index: int, lines_in) -> None:
     if not _same_chars(expected, after):
         _refuse()
 
-
-def remove_lines(doc: fitz.Document, index: int, lines_in) -> None:
-    """Takes several lines off page `index` in one pass. Each entry is (bbox, origin).
-
-    Raises ValueError when that cannot be done without touching other text.
-    Any refused line refuses the whole batch, so nothing is half done.
-    """
+def remove_lines(doc: pymupdf.Document, index: int, lines_in) -> None:
     for bbox, origin in lines_in:
         if not origin or len(origin) != 2 or not bbox or len(bbox) != 4:
             _refuse()
@@ -780,10 +692,5 @@ def remove_lines(doc: fitz.Document, index: int, lines_in) -> None:
     except Exception:
         _refuse()
 
-
-def remove_line(doc: fitz.Document, index: int, bbox, origin) -> None:
-    """Takes the line at bbox and origin off page `index`.
-
-    Raises ValueError when that cannot be done without touching other text.
-    """
+def remove_line(doc: pymupdf.Document, index: int, bbox, origin) -> None:
     remove_lines(doc, index, [(bbox, origin)])

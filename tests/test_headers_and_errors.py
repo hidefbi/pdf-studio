@@ -1,4 +1,3 @@
-"""Security headers, no browser cache for page images, and short error texts."""
 from __future__ import annotations
 
 import json

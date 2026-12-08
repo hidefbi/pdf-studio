@@ -1,19 +1,15 @@
-"""Regressions: a page change ends an open edit, deleting a page drops the selection,
-quick tool switches draw each text box once."""
 from __future__ import annotations
 
-import time
 
-import fitz
-from playwright.sync_api import expect
+import pymupdf
 
 from support import click_line, fixture, open_file, saved_pdf
 
 
 def two_page_pdf(tmp_path):
-    out = fitz.open()
-    out.insert_pdf(fitz.open(fixture("embedded.pdf")))
-    out.insert_pdf(fitz.open(fixture("multi.pdf")))
+    out = pymupdf.open()
+    out.insert_pdf(pymupdf.open(fixture("embedded.pdf")))
+    out.insert_pdf(pymupdf.open(fixture("multi.pdf")))
     path = tmp_path / "two-pages.pdf"
     out.save(path)
     return path
@@ -62,7 +58,6 @@ def test_overlapping_text_layer_draws_do_not_duplicate_boxes(ui, server):
     page.wait_for_timeout(800)
     settled = page.locator(".tl-box").count()
     assert settled > 0
-    # Two draws started together both wait for the lines; each must still leave one set of boxes.
     count = page.evaluate("""async () => {
       const draw = window.pdfStudio.drawTextLayer;
       await Promise.all([draw(), draw(), draw()]);

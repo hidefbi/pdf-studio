@@ -1,4 +1,3 @@
-"""The About dialog: version, the two links, and the donation cards."""
 from __future__ import annotations
 
 import sys
@@ -32,7 +31,6 @@ def test_about_dialog_shows_version_links_and_copy_cards(ui, server):
     card = page.locator(".donate-card[data-copy^='bc1']")
     before = card.locator(".copy-state").inner_text()
     card.click()
-    # Headless Chromium may refuse the clipboard, so either outcome is fine: the text changes.
     expect(card.locator(".copy-state")).not_to_have_text(before)
 
     page.click("#about-close")

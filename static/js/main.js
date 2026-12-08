@@ -11,8 +11,6 @@ import { bindWatermarks } from "./watermark.js";
 import { bindModals } from "./modal.js";
 import { bindAbout } from "./about.js";
 
-// ---------- start ----------
-
 async function init() {
   startLifecycle();
   bindEvents();
@@ -38,8 +36,6 @@ async function init() {
   renderAll();
 }
 
-// Test hook: lets the browser tests read app state. Not used by the app itself.
-// Browser tests read state through this. Only an automated browser gets it.
 if (navigator.webdriver) window.pdfStudio = { state, openDoc, scaleFactor, selectionAlign, drawTextLayer };
 
 init().catch(showError);

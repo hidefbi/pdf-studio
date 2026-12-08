@@ -19,7 +19,6 @@ export function showStyleBar() {
   bar.querySelector('[data-act="bold"]').classList.toggle("active", every((ln) => isBoldFont(ln.base_font)));
   bar.querySelector('[data-act="italic"]').classList.toggle("active", every((ln) => isItalicFont(ln.base_font)));
   bar.querySelector('[data-act="underline"]').classList.toggle("active", every((ln) => Boolean(ln.underlined)));
-  // A single line only aligns within its own paragraph.
   const alignable = items.length > 1 || Boolean(alignOf(items[0]));
   const align = items.length > 1 ? selectionAlign(items) : alignOf(items[0]);
   bar.querySelectorAll("[data-align]").forEach((btn) => {
@@ -50,7 +49,6 @@ export function hideStyleBar() {
   $("#style-bar").hidden = true;
 }
 
-// Keeps the alignment, so the line does not jump.
 export function styleOp(ln, text) {
   return {
     type: "replace_span",
@@ -70,11 +68,9 @@ export function styleOp(ln, text) {
   };
 }
 
-// An open state.editor is saved first, with the text as typed.
 export async function applyStyle(act, value) {
   const items = selectedItems();
   if (!items.length) return;
-  // A+ and A- step from the size shown in the bar, in whole points.
   let target = null;
   if (act === "larger") target = state.selected.size + 1;
   if (act === "smaller") target = Math.max(1, state.selected.size - 1);
@@ -126,7 +122,6 @@ export function bindStyleBar() {
     const btn = e.target.closest("button[data-act]");
     if (btn) applyStyle(btn.dataset.act);
   });
-  // Typing a size in the top box sets the selected lines when no text is open for editing.
   $("#size").addEventListener("change", (e) => {
     if (state.editor || !selectedItems().length) return;
     const value = Number(e.target.value);

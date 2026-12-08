@@ -15,7 +15,6 @@ export async function ensureImages() {
   return state.imageCache.images;
 }
 
-// Each picture box remembers its picture here, instead of a property on the element.
 const boxImages = new WeakMap();
 
 export function imageOfBox(box) {
@@ -74,7 +73,6 @@ export function bindImageBox(box, img) {
   });
 }
 
-// A text box can sit on top of a picture, so look for the picture under the pointer too.
 export function pictureUnderPoint(e) {
   return document.elementsFromPoint(e.clientX, e.clientY)
     .find((el) => el.classList && el.classList.contains("img-box")) || null;
@@ -97,7 +95,6 @@ export function syncImageHandles(el, on) {
   });
 }
 
-// Shift keeps the ratio. Size stops at MIN_PICTURE_PT.
 export function resizedBox(box, corner, dx, dy, keepRatio) {
   const [x0, y0, x1, y1] = box;
   const w = x1 - x0;
@@ -108,7 +105,6 @@ export function resizedBox(box, corner, dx, dy, keepRatio) {
   const ay = top ? y1 : y0;
   const px = (left ? x0 : x1) + dx;
   const py = (top ? y0 : y1) + dy;
-  // Stops at the minimum, so the corner cannot pass the opposite one.
   let nw = Math.max(left ? ax - px : px - ax, 0);
   let nh = Math.max(top ? ay - py : py - ay, 0);
   if (keepRatio) {

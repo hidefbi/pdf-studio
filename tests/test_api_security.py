@@ -1,4 +1,3 @@
-"""Writes need the app header and a local Origin. Reads stay open."""
 from __future__ import annotations
 
 import json

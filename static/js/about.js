@@ -1,7 +1,5 @@
 import { $, getJson, t } from "./core.js";
 
-// The About dialog: version, two links, and donation cards that copy the address.
-
 const COPY_RESET_MS = 1500;
 
 export function bindAbout() {

@@ -1,7 +1,5 @@
 import { $, api, showError, t, toast } from "./core.js";
 
-// ---------- page actions ----------
-
 export async function runAction(fn) {
   try {
     await fn();
@@ -34,7 +32,6 @@ export async function uploadPdf(file) {
   }
 }
 
-// Resolves with the typed password, or null when the dialog is cancelled.
 export function askPassword(hint) {
   return new Promise((resolve) => {
     const dialog = $("#password-dialog");

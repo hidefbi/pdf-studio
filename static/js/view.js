@@ -3,8 +3,6 @@ import { restoreScroll } from "./events.js";
 import { drawTextLayer, clearSelection } from "./selection.js";
 import { renderWatermarkPreview, syncWatermarkToggle, watermarkOpen, watermarkQuery } from "./watermark.js";
 
-// ---------- document view ----------
-
 export async function openDoc(id) {
   state.info = await getJson(`/api/docs/${id}`);
   state.docId = id;
@@ -30,7 +28,6 @@ export function renderAll(changedPages = null) {
   ["#insert-blank", "#watermark-open", "#toc-open", "#annots-open"].forEach((sel) => ($(sel).disabled = !hasDoc));
   syncWatermarkToggle();
   if (hasDoc) clampPage();
-  // Undo, redo and page changes redraw every thumbnail. A normal edit only redraws the pages it touched.
   const key = hasDoc ? `${state.docId}:${state.info.pages.length}` : "";
   if (changedPages === null || key !== state.thumbsKey) {
     renderThumbs();
@@ -41,7 +38,6 @@ export function renderAll(changedPages = null) {
       if (el) el.src = thumbUrl(i);
     });
   }
-  // A page added or removed under the selection makes it point at the wrong page.
   const layout = hasDoc ? `${state.docId}:${state.info.pages.length}` : "";
   if (layout !== state.layoutKey) {
     state.layoutKey = layout;
@@ -50,7 +46,6 @@ export function renderAll(changedPages = null) {
   renderPage();
 }
 
-// Device resolution keeps text sharp.
 export const RENDER_SCALE = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
 export const MAX_RENDER_SCALE = 4;
 
@@ -64,7 +59,6 @@ export function renderPage() {
     drawTextLayer().catch(showError);
   };
   img.onerror = () => toast(t("page_load_failed"), true);
-  // Fixed first, so the page does not collapse while the new image loads.
   img.style.width = `${page.width * state.zoom}px`;
   img.style.height = `${page.height * state.zoom}px`;
   const scale = Math.min(MAX_RENDER_SCALE, state.zoom * RENDER_SCALE);
@@ -89,7 +83,6 @@ export function thumbUrl(i) {
   return `/api/docs/${state.docId}/pages/${i}.png?${pageQuery(0.4 * RENDER_SCALE)}`;
 }
 
-// The revision changes when the watermark rules change, so the browser does not show an old image.
 function pageQuery(zoom) {
   return `zoom=${zoom}&v=${state.info.version}&w=${state.info.watermark_rev}${watermarkQuery()}`;
 }
@@ -121,7 +114,6 @@ export function renderThumbs() {
   thumbLabels();
 }
 
-// Thumbnails are buttons for screen readers, so each one names its page. Called again on a language change.
 export function thumbLabels() {
   const total = state.info.pages.length;
   document.querySelectorAll(".thumb").forEach((el, i) => el.setAttribute("aria-label", t("page_of", { n: i + 1, total })));
@@ -145,7 +137,6 @@ export function syncOverlay() {
 
 export const SVG_NS = "http://www.w3.org/2000/svg";
 
-// Builds an SVG element from attributes, without parsing markup.
 export function svgShape(tag, attrs) {
   const el = document.createElementNS(SVG_NS, tag);
   for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));

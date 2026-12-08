@@ -1,4 +1,3 @@
-"""Backend API tests: uploads, history, rendering, page tools, bookmarks and comments."""
 from __future__ import annotations
 
 import json
@@ -26,7 +25,7 @@ def test_ocr_hands_the_engine_bytes_not_a_temp_file(tmp_path):
     script = """
 import json, sys
 from pathlib import Path
-from app import main as m
+from app import main, ocr, store
 
 seen = []
 
@@ -35,9 +34,9 @@ class FakeEngine:
         seen.append(type(img).__name__)
         return [], [0.0]
 
-m._ocr_engine = FakeEngine()
-doc_id = m._create_doc(Path(sys.argv[1]).read_bytes(), "scan.pdf")
-m.ocr_page(doc_id, 0)
+ocr._ocr_engine = FakeEngine()
+doc_id = store._create_doc(Path(sys.argv[1]).read_bytes(), "scan.pdf")
+ocr.ocr_page(doc_id, 0)
 print(json.dumps(seen))
 """
     env = dict(os.environ, PDF_STUDIO_DATA=str(tmp_path / "data"), PDF_STUDIO_NO_WATCHDOG="1")
@@ -59,7 +58,7 @@ def test_ocr_engine_loads_once_on_first_parallel_use(monkeypatch):
     import time
     import types
 
-    from app import main as m
+    from app import ocr
 
     built = []
 
@@ -71,8 +70,8 @@ def test_ocr_engine_loads_once_on_first_parallel_use(monkeypatch):
     fake = types.ModuleType("rapidocr_onnxruntime")
     fake.RapidOCR = FakeOCR
     monkeypatch.setitem(sys.modules, "rapidocr_onnxruntime", fake)
-    monkeypatch.setattr(m, "_ocr_engine", None)
-    threads = [threading.Thread(target=m._get_ocr_engine) for _ in range(8)]
+    monkeypatch.setattr(ocr, "_ocr_engine", None)
+    threads = [threading.Thread(target=ocr._get_ocr_engine) for _ in range(8)]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -83,12 +82,12 @@ def test_ocr_engine_loads_once_on_first_parallel_use(monkeypatch):
 def test_document_locks_are_per_document():
     import threading
 
-    from app import main as m
+    from app import store
 
     held, release = threading.Event(), threading.Event()
 
     def hold_first_document():
-        with m._doc_lock("first"):
+        with store._doc_lock("first"):
             held.set()
             release.wait(5)
 
@@ -96,10 +95,10 @@ def test_document_locks_are_per_document():
     holder.start()
     try:
         assert held.wait(5)
-        other = m._doc_lock("second")
+        other = store._doc_lock("second")
         assert other.acquire(timeout=1)  # not blocked by the first document's lock
         other.release()
-        assert m._doc_lock("first") is m._doc_lock("first")
+        assert store._doc_lock("first") is store._doc_lock("first")
     finally:
         release.set()
         holder.join()
@@ -234,23 +233,22 @@ def test_render_zoom_is_capped_at_4(server):
 
 
 def test_render_cache_respects_its_byte_cap(tmp_path):
-    """Runs in a child process, because the app reads its settings at import time."""
     code = (
         "import sys\n"
         "from fastapi.testclient import TestClient\n"
-        "import app.main as m\n"
-        "m.RENDER_CACHE_BYTES = 300_000\n"
-        "c = TestClient(m.app, base_url='http://127.0.0.1', headers={'X-PDF-Studio': '1'})\n"
+        "from app import main, ocr, store\n"
+        "store.RENDER_CACHE_BYTES = 300_000\n"
+        "c = TestClient(main.app, base_url='http://127.0.0.1', headers={'X-PDF-Studio': '1'})\n"
         "doc = c.post('/api/docs', files={'file': ('m.pdf', open(sys.argv[1], 'rb'), 'application/pdf')}).json()['id']\n"
         "c.post(f'/api/docs/{doc}/pages/blank', json={'after': 0})\n"
         "c.post(f'/api/docs/{doc}/pages/blank', json={'after': 0})\n"
         "for i in range(3):\n"
         "    for z in (1, 2, 3):\n"
         "        assert c.get(f'/api/docs/{doc}/pages/{i}.png', params={'zoom': z}).status_code == 200\n"
-        "assert m._render_bytes <= 300_000, m._render_bytes\n"
-        "assert m._render_cache\n"
+        "assert store._render_bytes <= 300_000, store._render_bytes\n"
+        "assert store._render_cache\n"
         "c.delete(f'/api/docs/{doc}')\n"
-        "assert not any(k[0] == doc for k in m._render_cache)\n"
+        "assert not any(k[0] == doc for k in store._render_cache)\n"
         "print('CACHE_OK')\n"
     )
     env = dict(os.environ, PDF_STUDIO_DATA=str(tmp_path), PDF_STUDIO_NO_WATCHDOG="1")
@@ -291,7 +289,6 @@ def raw_get(base, path):
 
 
 def read_only_export(base, doc, body):
-    """Returns (status, bytes) for the read-only export, which is a file and not JSON."""
     req = urllib.request.Request(base + f"/api/docs/{doc}/export/readonly", data=json.dumps(body).encode(),
                                  method="POST", headers={"X-PDF-Studio": "1", "Content-Type": "application/json"})
     try:

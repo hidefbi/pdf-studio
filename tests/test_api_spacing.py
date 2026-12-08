@@ -1,4 +1,3 @@
-"""Kerning (letter gap) and line spacing (leading), through the API."""
 from __future__ import annotations
 
 import pymupdf
@@ -63,7 +62,6 @@ def test_kerning_adds_gap_after_each_character_and_stops_there(server):
     step = 250 / 1000 * 12
     for k, ((_, pa), (_, pb)) in enumerate(zip(a, b)):
         assert abs((pb - pa) - step * k) < 0.1, (k, pa, pb)
-    # The operator belongs to its own run, so text written afterwards is unchanged.
     after_rect = pymupdf.Rect(400, 660, 560, 680)
     assert char_origins(server.base, plain, after_rect) == char_origins(server.base, spaced, after_rect)
 
@@ -95,14 +93,11 @@ def test_kerning_applies_to_an_edited_line(server):
     tracking = 500  # half an em
     assert ops(server.base, plain, dict(body, tracking=0))[0] == 200
     assert ops(server.base, spaced, dict(body, tracking=tracking))[0] == 200
-    # The spaced line runs longer, so look wider. Spaces are skipped: PDF readers add
-    # synthetic space characters where the gaps are large, which is not a glyph shift.
     x0, y0, _, y1 = line["bbox"]
     rect = pymupdf.Rect(x0 - 2, y0 - 2, x0 + 400, y1 + 2)
     a = [(c, x) for c, x in char_origins(server.base, plain, rect) if c != " "]
     b = [(c, x) for c, x in char_origins(server.base, spaced, rect) if c != " "]
     chars = [ch for ch in line["text"] if ch != " "]
-    # Character k in the line moves by one gap per earlier character.
     index = [k for k, ch in enumerate(line["text"]) if ch != " "]
     step = tracking / 1000 * line["size"]
     assert [c for c, _ in a] == chars == [c for c, _ in b] and len(chars) > 10

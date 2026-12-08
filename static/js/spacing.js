@@ -2,19 +2,18 @@ import { t } from "./core.js";
 import { currentColor } from "./toolbar.js";
 import { SVG_NS } from "./view.js";
 
-export const KERNING_MIN = -200; // 1/1000 em, keep in step with TRACKING_MIN in app/main.py
-export const KERNING_MAX = 1000; // 1/1000 em, keep in step with TRACKING_MAX in app/main.py
+export const KERNING_MIN = -200; // 1/1000 em, keep in step with TRACKING_MIN in app/text.py
+export const KERNING_MAX = 1000; // 1/1000 em, keep in step with TRACKING_MAX in app/text.py
 export const KERNING_STEP = 10;
-export const LEADING_MIN = 1; // pt, keep in step with LEADING_MIN in app/main.py
-export const LEADING_MAX = 200; // pt, keep in step with LEADING_MAX in app/main.py
+export const LEADING_MIN = 1; // pt, keep in step with LEADING_MIN in app/text.py
+export const LEADING_MAX = 200; // pt, keep in step with LEADING_MAX in app/text.py
 export const LEADING_STEP = 1;
-export const AUTO_LINE_HEIGHT = 1.2; // keep in step with LINE_HEIGHT in app/main.py
+export const AUTO_LINE_HEIGHT = 1.2; // keep in step with LINE_HEIGHT in app/text.py
 
 export function clampTo(v, min, max) {
   return Math.min(max, Math.max(min, v));
 }
 
-// Empty field gives null (automatic). A value that is not a number gives the fallback.
 export function readNumber(input, fallback) {
   if (input.value.trim() === "") return null;
   const v = Number(input.value);
@@ -42,7 +41,6 @@ function drawStroke(parent, d, width) {
   parent.append(path);
 }
 
-// Line spacing: a vertical arrow beside three lines.
 function leadingIcon() {
   return svgIcon((svg) => {
     drawStroke(svg, "M5 3 V21 M2.5 6 L5 3 L7.5 6 M2.5 18 L5 21 L7.5 18", 1.6);
@@ -50,7 +48,6 @@ function leadingIcon() {
   });
 }
 
-// Kerning: "AV" above a horizontal arrow.
 function kerningIcon() {
   return svgIcon((svg) => {
     const text = document.createElementNS(SVG_NS, "text");
@@ -67,7 +64,6 @@ function kerningIcon() {
   });
 }
 
-// One setting: icon, "-" button, number field, "+" button. Buttons move the value by one step.
 function buildStepper({ field, icon, titleKey, value, min, max, step, base, placeholder, onChange }) {
   const wrap = document.createElement("div");
   wrap.className = "tl-step";

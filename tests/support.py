@@ -1,4 +1,3 @@
-"""Shared helpers for the test suite: HTTP calls, uploads and PDF checks."""
 from __future__ import annotations
 
 import json
@@ -17,7 +16,6 @@ def fixture(name: str) -> Path:
 
 
 def call(base: str, method: str, path: str, body=None, headers=None):
-    """Returns (status, parsed JSON or None). Error bodies are parsed too."""
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(base + path, data=data, method=method,
                                  headers={"X-PDF-Studio": "1", **(headers or {})})
@@ -31,7 +29,6 @@ def call(base: str, method: str, path: str, body=None, headers=None):
 
 
 def _parse(raw: bytes):
-    """JSON when the body is JSON, otherwise the raw bytes (e.g. a PNG)."""
     if not raw:
         return None
     try:
@@ -41,7 +38,6 @@ def _parse(raw: bytes):
 
 
 def upload(base: str, path: Path, password: str | None = None, filename: str = "test.pdf"):
-    """Multipart upload of a file from disk. Returns (status, parsed JSON or text)."""
     boundary = uuid.uuid4().hex
     parts = []
 
@@ -94,7 +90,6 @@ def fonts_with(doc: pymupdf.Document, token: str) -> list[str]:
 
 
 def open_file(page, path: Path) -> str:
-    """Opens a file through the Open button and returns the document id."""
     page.set_input_files("#file-input", path)
     page.wait_for_selector("#stage:not([hidden])")
     page.wait_for_timeout(900)
@@ -102,7 +97,6 @@ def open_file(page, path: Path) -> str:
 
 
 def click_line(page, title: str) -> dict:
-    """Clicks a text line by its title, after closing any open editor."""
     page.keyboard.press("Escape")
     page.wait_for_timeout(250)
     box = page.locator(f".tl-box[title*='{title}']").bounding_box()

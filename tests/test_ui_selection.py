@@ -1,4 +1,3 @@
-"""Browser tests for selection, group actions, alignment and the replace tool."""
 from __future__ import annotations
 
 from collections import OrderedDict

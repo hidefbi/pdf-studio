@@ -6,15 +6,12 @@ import { currentColor, currentSize, setColor, setSizeInput, stepSize } from "./t
 import { applyOps } from "./tools.js";
 import { scaleFactor } from "./view.js";
 
-// ---------- inline text editing ----------
-
 export const CJK_FONT = '"Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif';
 
 export function fontKey() {
   return $("#font").value || "auto";
 }
 
-// Uploaded fonts have no bold or italic version; the built-in standard fonts do.
 export function isCustomFont(key) {
   return key !== "auto" && !(state.fonts.builtin || []).some((f) => f.id === key);
 }
@@ -106,7 +103,6 @@ export function onPagePress(e) {
 
 export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, leading = null, onCommit }) {
   endEdit(true);
-  // The page is fixed when the edit opens, so a later page change cannot send the text elsewhere.
   const page = state.page;
   const s = scaleFactor();
   const ed = document.createElement("div");
@@ -123,8 +119,6 @@ export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, le
   ed.style.fontWeight = bold ? "700" : "400";
   ed.style.fontFamily = `Helvetica, Arial, ${CJK_FONT}`;
   ed.textContent = text;
-  // The sampled background only covers the line's own place, so a wider preview
-  // draws over its neighbours instead of hiding them.
   const backdrop = document.createElement("div");
   backdrop.className = "tl-backdrop";
   placeBox(backdrop, bbox);
@@ -145,9 +139,7 @@ export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, le
   };
   const applyPreview = () => {
     const { kerning: k, leading: l } = readSettings();
-    // The preview gaps match the saved ones: thousandths of an em times the size, and the line step.
     ed.style.letterSpacing = `${((k / 1000) * size) / s}px`;
-    // A single line keeps its own box, so the line step only shows once the text has two lines.
     const stacked = ed.innerText.includes("\n");
     ed.style.lineHeight = `${((stacked && l !== null) ? l : size * AUTO_LINE_HEIGHT) / s}px`;
   };
@@ -169,7 +161,6 @@ export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, le
     if (!e.target.closest("input")) e.preventDefault();
   });
   $("#stage").append(backdrop, ed, tools);
-  // The row sits under the box's bottom edge and follows it as the text grows.
   function placeTools() {
     tools.style.left = `${ed.offsetLeft}px`;
     tools.style.top = `${ed.offsetTop + ed.offsetHeight + 4}px`;
@@ -228,10 +219,8 @@ export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, le
 
   ed.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    // Enter during composition only picks a candidate.
     if (e.isComposing || composing || e.keyCode === 229) return;
     if (e.key === "Enter" && !e.shiftKey && performance.now() - composedAt < 120) {
-      // This Enter only confirmed the candidate, so keep the state.editor open.
       e.preventDefault();
       return;
     }

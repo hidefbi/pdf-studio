@@ -9,8 +9,6 @@ import { applyStyle, bindStyleBar } from "./stylebar.js";
 import { applyOps, bindCanvas, queueWrite, recognizePage, setTool } from "./tools.js";
 import { openDoc, renderAll, renderPage } from "./view.js";
 
-// ---------- events ----------
-
 export function bindEvents() {
   bindCanvas();
   document.addEventListener("pointerdown", onPagePress, true);
@@ -41,7 +39,6 @@ export function bindEvents() {
     });
   });
 
-  // Undo, redo and delete wait behind any pending write, and a pending arrow move goes first.
   $("#undo").addEventListener("click", () => runAction(() => {
     flushNudge();
     return queueWrite(async () => {
@@ -73,7 +70,6 @@ export function bindEvents() {
     renderAll();
   }));
 
-  // Leaving with an unconfirmed edit asks first, so the browser prompt decides instead of a silent commit.
   window.addEventListener("beforeunload", (e) => {
     if (!pendingEdit()) return;
     e.preventDefault();
@@ -119,7 +115,6 @@ export function bindEvents() {
   $("#readonly-form").addEventListener("submit", exportReadonly);
   $("#ro-cancel").addEventListener("click", closeReadonlyDialog);
 
-  // With no selection, the font only applies to new text.
   $("#font").addEventListener("change", () => {
     renderFontSelect();
     runAction(() => applyStyle("font"));
@@ -143,7 +138,6 @@ export function bindEvents() {
 
   $("#delete-page").addEventListener("click", () => {
     if (!state.info || !confirm(t("confirm_delete_page"))) return;
-    // Save an open edit first, then delete, in that order.
     const pending = pendingEdit();
     endEdit(false);
     runAction(async () => {

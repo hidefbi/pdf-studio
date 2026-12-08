@@ -1,4 +1,3 @@
-"""Removing one line must leave the text around it alone."""
 from __future__ import annotations
 
 import sys
@@ -13,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.linetext import remove_line, remove_lines  # noqa: E402
 
-CANVAS_FONT = Path("/mnt/skills/examples/canvas-design/canvas-fonts/BigShoulders-Regular.ttf")
+CANVAS_FONT = Path(__file__).parent / "fixtures" / "embedded-test.ttf"
 
 
 def lines(doc, index=0):
@@ -134,8 +133,6 @@ def test_part_of_a_split_array_stays_in_place(tmp_path):
 
 
 def test_embedded_two_byte_font(tmp_path):
-    if not CANVAS_FONT.exists():
-        pytest.skip("sample font not available")
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((1, 1), "x", fontname="F1", fontfile=str(CANVAS_FONT), fontsize=1)
@@ -265,7 +262,7 @@ def test_saved_line_spacing_is_read_back(server, tmp_path):
 
 
 def test_japanese_and_korean_built_in_fonts(tmp_path):
-    from app.main import _cjk_key
+    from app.text import _cjk_key
     japanese = "".join(chr(c) for c in (0x3053, 0x3093, 0x306b, 0x3061, 0x306f))  # konnichiha
     korean = "".join(chr(c) for c in (0xd55c, 0xad6d, 0xc5b4))  # hangugeo
     assert _cjk_key(japanese) == "japan"

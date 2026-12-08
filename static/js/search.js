@@ -1,8 +1,6 @@
 import { $, api, getJson, state, t } from "./core.js";
 import { renderPage } from "./view.js";
 
-// ---------- search ----------
-
 export async function runSearch(query) {
   const list = $("#search-results");
   list.replaceChildren();

@@ -1,4 +1,3 @@
-"""Undo copies are dropped from the oldest end once they add up to more than the size cap."""
 from __future__ import annotations
 
 import json
@@ -14,14 +13,14 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = """
 import json, sys
 from pathlib import Path
-from app import main as m
+from app import config, store
 
-doc_id = m._create_doc(Path(sys.argv[1]).read_bytes(), "cap.pdf")
+doc_id = store._create_doc(Path(sys.argv[1]).read_bytes(), "cap.pdf")
 for _ in range(8):
-    m._mutate(doc_id, lambda doc: None)
-path = m.DOCS_DIR / doc_id
-meta = m._read_meta(path)
-print(json.dumps({"steps": meta["history"] - meta["floor"], "bytes": m._history_bytes(path)}))
+    store._mutate(doc_id, lambda doc: None)
+path = config.DOCS_DIR / doc_id
+meta = store._read_meta(path)
+print(json.dumps({"steps": meta["history"] - meta["floor"], "bytes": store._history_bytes(path)}))
 """
 
 

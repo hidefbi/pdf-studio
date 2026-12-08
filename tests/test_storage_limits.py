@@ -1,4 +1,3 @@
-"""Private file modes, and the limits on page count and pixel size."""
 from __future__ import annotations
 
 import os

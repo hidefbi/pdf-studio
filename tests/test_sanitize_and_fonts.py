@@ -1,4 +1,3 @@
-"""Scripts and launch actions are dropped on import, and font files get a structure check."""
 from __future__ import annotations
 
 import json

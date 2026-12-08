@@ -1,4 +1,3 @@
-"""Browser tests for document-level controls: undo/redo, delete, leaving, and the tool dialogs."""
 from __future__ import annotations
 
 from support import call, fixture, open_file
