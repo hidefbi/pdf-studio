@@ -43,7 +43,12 @@ fail() {
 
 # Packages are installed from the hash-locked file. Only the first run,
 # or a change to requirements.txt, needs the internet.
-if [ ! -x .venv/bin/python ]; then
+if [ -x .venv/bin/python ]; then
+  .venv/bin/python -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
+    || fail "The .venv folder uses Python older than 3.11. Delete it and start again."
+else
+  python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
+    || fail "PDF Studio needs Python 3.11 or newer. Install Python 3.12 and start again."
   python3 -m venv .venv >/dev/null 2>&1 || fail "Could not create the .venv folder. Is python3 installed?"
 fi
 REQ_HASH=$(shasum -a 256 requirements.txt | cut -d' ' -f1)

@@ -57,7 +57,7 @@ It started as a way to fix a few lines in a PDF without paying for a big suite. 
 ## Requirements
 
 - macOS. The launcher scripts use macOS commands (`open`, `shasum`, `lsof`). The app itself should also run on Linux if you start it by hand.
-- Python 3.9 or newer. OCR needs Python 3.12 or older.
+- Python 3.11 or newer. OCR needs Python 3.12 or older.
 - A modern browser. Chrome, Edge, Safari, and Firefox all work.
 
 ## Install and start
@@ -111,9 +111,9 @@ Only when you change something in a `.in` file.
 
 ```bash
 python3 -m pip install uv
-uv pip compile requirements.in --universal --python-version 3.9 --generate-hashes --no-header -o requirements.txt
-uv pip compile requirements-ocr.in --universal --python-version 3.9 --generate-hashes --no-header -o requirements-ocr.txt
-uv pip compile tests/requirements-dev.in --universal --python-version 3.9 --generate-hashes --no-header -o tests/requirements-dev.txt
+uv pip compile requirements.in --universal --python-version 3.11 --generate-hashes --no-header -o requirements.txt
+uv pip compile requirements-ocr.in --universal --python-version 3.11 --generate-hashes --no-header -o requirements-ocr.txt
+uv pip compile tests/requirements-dev.in --universal --python-version 3.11 --generate-hashes --no-header -o tests/requirements-dev.txt
 ```
 
 Then run the tests.
@@ -124,7 +124,6 @@ Then run the tests.
 - Line spacing applies to new multi-line text. When you edit one existing line, the line keeps its own spacing.
 - Bold and italic detection for OCR text is a rough estimate. Check the result on important pages.
 - With OCR installed, both `opencv-python` and `opencv-python-headless` end up in the environment. They are the same version and work together, but it is untidy.
-- Python 3.9 gets PyMuPDF 1.26.5 instead of 2.1, which only supports 3.11 and newer. The tests pass with both. Most test runs were on Python 3.13.
 - Large files take longer to render. Pages are cached, so scrolling gets faster after the first view.
 - A document can have up to 2000 pages. A single page can be drawn at about 50 million pixels at most, so a very large page needs a lower zoom for rendering, PNG export and OCR.
 - Undo keeps up to 30 steps and 512 MB of older copies per document. A very large file keeps fewer steps.
