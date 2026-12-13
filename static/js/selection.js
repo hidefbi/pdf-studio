@@ -448,9 +448,9 @@ function dropGhosts(list) {
   movingGhosts = movingGhosts.filter((g) => !list.includes(g));
 }
 
-export function moveOps(items, page, dx, dy) {
-  const ops = items.map((ln) => ({ type: "erase_text", page, rect: ln.bbox, origin: ln.origin }));
-  items.forEach((ln) => ops.push({
+export function moveOpsFor(moves, page) {
+  const ops = moves.map(({ ln }) => ({ type: "erase_text", page, rect: ln.bbox, origin: ln.origin }));
+  moves.forEach(({ ln, dx, dy }) => ops.push({
     type: "write_text",
     page,
     rect: ln.bbox,
@@ -468,20 +468,28 @@ export function moveOps(items, page, dx, dy) {
   return ops;
 }
 
-function enqueueMove(items, page, dx, dy) {
+export function moveOps(items, page, dx, dy) {
+  return moveOpsFor(items.map((ln) => ({ ln, dx, dy })), page);
+}
+
+export function placeLines(moves, page) {
   state.selected = {
     page,
-    items: items.map((ln) => ({
+    items: moves.map(({ ln, dx, dy }) => ({
       ...ln,
       bbox: shiftBox(ln.bbox, dx, dy),
       origin: [ln.origin[0] + dx, ln.origin[1] + dy],
     })),
     anchor: null,
   };
-  return queueWrite(() => sendOps(moveOps(items, page, dx, dy))).catch((err) => {
+  return queueWrite(() => sendOps(moveOpsFor(moves, page))).catch((err) => {
     clearGhosts();
     throw err;
   });
+}
+
+function enqueueMove(items, page, dx, dy) {
+  return placeLines(items.map((ln) => ({ ln, dx, dy })), page);
 }
 
 export function moveLines(items, dx, dy) {

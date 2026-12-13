@@ -1,7 +1,8 @@
 import { $, endEdit, hexToRgb, state, t, toast } from "./core.js";
 import { fontKey, isCustomFont } from "./editor.js";
 import { runAction } from "./files.js";
-import { alignOf, isBoldFont, isItalicFont, sameLine, selectedItems, selectionAlign, sizesMixed, unionBox } from "./selection.js";
+import { rowBaseline, spreadMoves, fitsPage } from "./arrange.js";
+import { alignOf, isBoldFont, isItalicFont, placeLines, sameLine, selectedItems, selectionAlign, sizesMixed, unionBox } from "./selection.js";
 import { setSizeInput } from "./toolbar.js";
 import { applyOps } from "./tools.js";
 import { scaleFactor } from "./view.js";
@@ -26,6 +27,8 @@ export function showStyleBar() {
     btn.classList.toggle("active", alignable && btn.dataset.align === align);
     btn.title = t(alignable ? btn.dataset.i18nTitle : "style_align_hint");
   });
+  bar.querySelector('[data-act="row-baseline"]').disabled = Boolean(state.edit) || items.length < 2;
+  bar.querySelector('[data-act="row-spread"]').disabled = Boolean(state.edit) || items.length < 3;
   const count = bar.querySelector(".style-count");
   count.hidden = items.length < 2;
   count.textContent = t("selected_lines", { n: items.length });
@@ -68,9 +71,21 @@ export function styleOp(ln, text) {
   };
 }
 
+async function arrangeLines(act, items) {
+  if (state.edit) return;
+  const moves = act === "row-baseline" ? rowBaseline(items) : spreadMoves(items);
+  if (!moves || !fitsPage(moves, state.info.pages[state.page])) {
+    toast(t("arrange_no_room"), true);
+    return;
+  }
+  if (moves.every(({ dx, dy }) => Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5)) return;
+  await runAction(() => placeLines(moves, state.page));
+}
+
 export async function applyStyle(act, value) {
   const items = selectedItems();
   if (!items.length) return;
+  if (act === "row-baseline" || act === "row-spread") return arrangeLines(act, items);
   let target = null;
   if (act === "larger") target = state.selected.size + 1;
   if (act === "smaller") target = Math.max(1, state.selected.size - 1);
