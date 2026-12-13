@@ -114,7 +114,6 @@
   "style_align_center": "中央揃え（段落に対して）",
   "style_align_right": "右揃え（段落に対して）",
   "style_row_baseline": "ベースライン揃え（最も左に合わせる）",
-  "style_row_spread": "左右に等間隔配置",
   "arrange_no_room": "配置するスペースが足りません",
   "selected_lines": "{n} 行を選択中",
   "size_mixed": "混在",

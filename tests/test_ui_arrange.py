@@ -22,7 +22,7 @@ def make_row(path):
     return path
 
 
-def test_baseline_and_spread_arrange_the_selection(ui_small, server, tmp_path):
+def test_baseline_arranges_the_selection(ui_small, server, tmp_path):
     ui = ui_small
     page = ui.page
     doc = open_file(page, make_row(tmp_path / "row.pdf"))
@@ -31,7 +31,6 @@ def test_baseline_and_spread_arrange_the_selection(ui_small, server, tmp_path):
     boxes.nth(0).click()
     page.wait_for_timeout(300)
     assert page.locator("#style-bar [data-act='row-baseline']").is_disabled()
-    assert page.locator("#style-bar [data-act='row-spread']").is_disabled()
     boxes.nth(4).click(modifiers=["Shift"])
     page.wait_for_timeout(400)
     page.locator("#style-bar [data-act='row-baseline']").click()
@@ -39,16 +38,6 @@ def test_baseline_and_spread_arrange_the_selection(ui_small, server, tmp_path):
     origins = [l["origin"][1] for l in picked(server.base, doc)]
     assert len(origins) == 5 and max(origins) - min(origins) < 1.5
 
-    page.keyboard.press("Escape")
-    page.wait_for_timeout(300)
-    boxes.nth(0).click()
-    boxes.nth(4).click(modifiers=["Shift"])
-    page.wait_for_timeout(400)
-    page.locator("#style-bar [data-act='row-spread']").click()
-    page.wait_for_timeout(1300)
-    rows = sorted(picked(server.base, doc), key=lambda l: l["bbox"][0])
-    gaps = [b["bbox"][0] - a["bbox"][2] for a, b in zip(rows, rows[1:])]
-    assert len(gaps) == 4 and max(gaps) - min(gaps) < 1.5
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
     assert not ui.errors, ui.errors
