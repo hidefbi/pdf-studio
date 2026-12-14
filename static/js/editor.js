@@ -1,6 +1,7 @@
-import { $, endEdit, hexToRgb, state, t } from "./core.js";
+import { $, endEdit, hexToRgb, state, t, toast } from "./core.js";
 import { runAction } from "./files.js";
-import { alignOf, isBoldFont, selectOnly } from "./selection.js";
+import { moveOpsFor, alignOf, isBoldFont, selectOnly, unionBox } from "./selection.js";
+import { stackMoves } from "./arrange.js";
 import { AUTO_LINE_HEIGHT, KERNING_MAX, KERNING_MIN, LEADING_MAX, LEADING_MIN, buildSpacingPanel, clampTo, readNumber } from "./spacing.js";
 import { currentColor, currentSize, setColor, setSizeInput, stepSize } from "./toolbar.js";
 import { applyOps } from "./tools.js";
@@ -101,13 +102,34 @@ export function onPagePress(e) {
   endEdit(true);
 }
 
-export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, leading = null, onCommit }) {
+export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, leading = null, multi = false, check = null, onCommit }) {
   endEdit(true);
   const page = state.page;
   const s = scaleFactor();
   const ed = document.createElement("div");
   ed.className = "tl-edit";
   ed.contentEditable = "true";
+  ed.addEventListener("paste", (e) => {
+    e.preventDefault();
+    const sel = window.getSelection();
+    const text = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+    const range = sel.getRangeAt(0);
+    range.deleteContents();
+    const frag = document.createDocumentFragment();
+    text.split("\n").forEach((part, i) => {
+      if (i) frag.append(document.createElement("br"));
+      if (part) frag.append(part);
+    });
+    const last = frag.lastChild;
+    range.insertNode(frag);
+    if (last) {
+      range.setStartAfter(last);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    ed.dispatchEvent(new Event("input"));
+  });
   ed.spellcheck = false;
   placeBox(ed, bbox);
   ed.style.width = "auto";
@@ -175,8 +197,9 @@ export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, le
   let done = false;
   const finish = (save) => {
     if (done) return;
-    done = true;
     const value = ed.innerText.replace(/\n+$/, "");
+    if (save && check && !check(value)) return;
+    done = true;
     const settings = readSettings();
     ed.remove();
     tools.remove();
@@ -190,6 +213,7 @@ export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, le
   state.edit = {
     el: ed,
     page,
+    multi,
     ln: null,
     text: () => ed.innerText.replace(/\n+$/, ""),
     pending: () => onCommit(ed.innerText.replace(/\n+$/, ""), readSettings(), page),
@@ -251,4 +275,42 @@ export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, le
   const sel = window.getSelection();
   sel.removeAllRanges();
   sel.addRange(range);
+}
+
+export function openSelectionEditor(items) {
+  const lines = [...items].sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
+  const first = lines[0];
+  const box = unionBox(lines);
+  const initial = Math.round(lines.reduce((sum, ln) => sum + (ln.tracking ?? 0), 0) / lines.length);
+  startEditor({
+    bbox: box,
+    text: lines.map((ln) => ln.text).join("\n"),
+    size: first.size,
+    color: first.color,
+    bold: isBoldFont(first.base_font),
+    bg: sampleBackground(box),
+    kerning: initial,
+    multi: true,
+    check: (value) => {
+      if (value.split("\n").length === lines.length) return true;
+      toast(t("edit_lines_mismatch", { n: lines.length }), true);
+      return false;
+    },
+    onCommit: (value, settings, page) => {
+      const parts = value.split("\n");
+      if (parts.length !== lines.length) return null;
+      const track = Math.round(settings.kerning);
+      const changed = track !== initial;
+      const trackOf = (ln) => (changed ? track : ln.tracking ?? 0);
+      const moves = settings.leading === null
+        ? lines.map((ln) => ({ ln, dx: 0, dy: 0 }))
+        : stackMoves(lines, settings.leading);
+      const font = fontKey() === "auto" ? null : fontKey();
+      const edits = moves
+        .map((m, i) => ({ ...m, text: parts[i], tracking: trackOf(m.ln), font }))
+        .filter(({ ln, dx, dy, text, tracking }) => text !== ln.text || tracking !== (ln.tracking ?? 0)
+          || Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5);
+      return edits.length ? moveOpsFor(edits, page) : null;
+    },
+  });
 }

@@ -450,19 +450,19 @@ function dropGhosts(list) {
 
 export function moveOpsFor(moves, page) {
   const ops = moves.map(({ ln }) => ({ type: "erase_text", page, rect: ln.bbox, origin: ln.origin }));
-  moves.forEach(({ ln, dx, dy }) => ops.push({
+  moves.forEach(({ ln, dx, dy, text = ln.text, tracking = ln.tracking ?? 0, font = null }) => ops.push({
     type: "write_text",
     page,
     rect: ln.bbox,
     origin: ln.origin,
     dest: [ln.origin[0] + dx, ln.origin[1] + dy],
-    text: ln.text,
-    font: "auto",
+    text,
+    font: font ?? "auto",
     base_font: ln.base_font,
-    font_xref: ln.font_xref,
+    font_xref: font ? 0 : ln.font_xref,
     size: ln.size,
     color: hexToRgb(ln.color),
-    tracking: ln.tracking ?? 0,
+    tracking,
     leading: ln.leading ?? null,
   }));
   return ops;

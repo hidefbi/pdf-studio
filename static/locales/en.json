@@ -114,6 +114,8 @@
   "style_align_center": "Align centre (to paragraph)",
   "style_align_right": "Align right (to paragraph)",
   "style_row_baseline": "Align baselines (to leftmost)",
+  "style_edit_selection": "Edit selected lines",
+  "edit_lines_mismatch": "Need {n} lines to match the selection",
   "arrange_no_room": "Not enough room to arrange these lines",
   "selected_lines": "{n} lines selected",
   "size_mixed": "mixed",

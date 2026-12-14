@@ -114,6 +114,8 @@
   "style_align_center": "居中对齐（按段落）",
   "style_align_right": "右对齐（按段落）",
   "style_row_baseline": "基线对齐（以最左为准）",
+  "style_edit_selection": "编辑所选文字",
+  "edit_lines_mismatch": "需要 {n} 行，与所选条目数量一致",
   "arrange_no_room": "空间不足，无法排列",
   "selected_lines": "已选 {n} 行",
   "size_mixed": "混合",

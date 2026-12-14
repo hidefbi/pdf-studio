@@ -1,5 +1,5 @@
 import { $, endEdit, hexToRgb, state, t, toast } from "./core.js";
-import { fontKey, isCustomFont } from "./editor.js";
+import { fontKey, isCustomFont, openSelectionEditor } from "./editor.js";
 import { runAction } from "./files.js";
 import { rowBaseline, fitsPage } from "./arrange.js";
 import { alignOf, isBoldFont, isItalicFont, placeLines, sameLine, selectedItems, selectionAlign, sizesMixed, unionBox } from "./selection.js";
@@ -28,9 +28,11 @@ export function showStyleBar() {
     btn.title = t(alignable ? btn.dataset.i18nTitle : "style_align_hint");
   });
   bar.querySelector('[data-act="row-baseline"]').disabled = Boolean(state.edit) || items.length < 2;
+  bar.querySelector('[data-act="edit-selection"]').disabled = Boolean(state.edit) || items.length < 2;
   const count = bar.querySelector(".style-count");
   count.hidden = items.length < 2;
   count.textContent = t("selected_lines", { n: items.length });
+  if (state.edit?.multi) bar.querySelectorAll("button").forEach((btn) => { btn.disabled = true; });
   const size = state.selected.size;
   bar.querySelector(".style-size").textContent = String(size);
   bar.querySelector(".style-mixed").hidden = !sizesMixed(items);
@@ -85,6 +87,7 @@ export async function applyStyle(act, value) {
   const items = selectedItems();
   if (!items.length) return;
   if (act === "row-baseline") return arrangeLines(act, items);
+  if (act === "edit-selection") return openSelectionEditor(items);
   let target = null;
   if (act === "larger") target = state.selected.size + 1;
   if (act === "smaller") target = Math.max(1, state.selected.size - 1);

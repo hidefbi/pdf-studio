@@ -114,6 +114,8 @@
   "style_align_center": "中央揃え（段落に対して）",
   "style_align_right": "右揃え（段落に対して）",
   "style_row_baseline": "ベースライン揃え（最も左に合わせる）",
+  "style_edit_selection": "選択した行を編集",
+  "edit_lines_mismatch": "選択数と同じ {n} 行にしてください",
   "arrange_no_room": "配置するスペースが足りません",
   "selected_lines": "{n} 行を選択中",
   "size_mixed": "混在",

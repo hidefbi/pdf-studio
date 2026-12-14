@@ -12,6 +12,7 @@ It started as a way to fix a few lines in a PDF without paying for a big suite. 
 
 - Click any line to edit it. Fonts, size, color, bold, italic, and underline all work on edited text.
 - Select a row of lines to line up their baselines.
+- Select several lines and edit them together in one box. Paste a block of lines to fill them in order. Leading stacks the selected lines from the top, and kerning is shared across them.
 - Add new text anywhere on a page. Text can be left, center, or right aligned.
 - Set letter spacing (kerning) and line spacing for new text.
 - Copy and paste text blocks, or move them with the mouse.

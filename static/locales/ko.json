@@ -114,6 +114,8 @@
   "style_align_center": "가운데 맞춤 (문단 기준)",
   "style_align_right": "오른쪽 맞춤 (문단 기준)",
   "style_row_baseline": "기준선 맞춤 (가장 왼쪽 기준)",
+  "style_edit_selection": "선택한 줄 편집",
+  "edit_lines_mismatch": "선택 항목과 같은 {n}줄이어야 합니다",
   "arrange_no_room": "정렬할 공간이 부족합니다",
   "selected_lines": "{n}줄 선택됨",
   "size_mixed": "혼합",
