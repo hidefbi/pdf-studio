@@ -232,6 +232,12 @@ def _redact_area(page: pymupdf.Page, rect: pymupdf.Rect) -> None:
     )
 
 
+def _run_key(op: Op):
+    explicit = op.font if op.font and op.font != "auto" else None
+    return lambda bold: (_style_variant(explicit, bold, op.italic) if explicit
+                         else _base_key(op.base_font, force_bold=bold, force_italic=op.italic))
+
+
 def _erase_line(doc: pymupdf.Document, op: Op) -> None:
     remove_line(doc, op.page, op.rect, op.origin)
 
@@ -301,10 +307,14 @@ def _apply_op(doc: pymupdf.Document, op: Op) -> Optional[str]:
             page = doc[op.page]
         x, y = op.dest
         target = pymupdf.Rect(x, y - op.size, x + max(rect.width, 1), y + op.size * 0.3)
-        status = _place_text(page, doc, target, op.text, op.font, op.size, op.color,
-                             xref=op.font_xref, origin=(x, y), base=op.base_font,
-                             tracking=_tracking_value(op.tracking, op.size),
-                             leading=_leading_value(op.leading))
+        if op.runs:
+            status = place_runs(page, doc, (x, y), op.runs, op.size, op.color,
+                                _tracking_value(op.tracking, op.size), _run_key(op))
+        else:
+            status = _place_text(page, doc, target, op.text, op.font, op.size, op.color,
+                                 xref=op.font_xref, origin=(x, y), base=op.base_font,
+                                 tracking=_tracking_value(op.tracking, op.size),
+                                 leading=_leading_value(op.leading))
         return None if status == "ok" else f"page {op.page + 1}: moved text overlaps nearby content"
 
     if op.type == "redact":
@@ -322,10 +332,7 @@ def _apply_op(doc: pymupdf.Document, op: Op) -> Optional[str]:
             return None
         origin = op.origin if op.type == "replace_span" else None
         if op.type == "replace_span" and op.runs:
-            explicit = op.font if op.font and op.font != "auto" else None
-            status = place_runs(page, doc, origin, op.runs, op.size, op.color, tracking,
-                                lambda bold: _style_variant(explicit, bold, op.italic) if explicit
-                                else _base_key(op.base_font, force_bold=bold, force_italic=op.italic))
+            status = place_runs(page, doc, origin, op.runs, op.size, op.color, tracking, _run_key(op))
             return None if status == "ok" else f"page {op.page + 1}: text overlaps nearby content"
         font, xref = op.font, op.font_xref
         if op.type == "replace_span" and font and font != "auto":

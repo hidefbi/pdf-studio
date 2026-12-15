@@ -1,6 +1,6 @@
 import { $, endEdit, hexToRgb, state, t, toast } from "./core.js";
 import { runAction } from "./files.js";
-import { moveOpsFor, alignOf, isBoldFont, selectOnly, unionBox } from "./selection.js";
+import { moveOpsFor, alignOf, isBoldLine, selectOnly, unionBox } from "./selection.js";
 import { stackMoves } from "./arrange.js";
 import { AUTO_LINE_HEIGHT, KERNING_MAX, KERNING_MIN, LEADING_MAX, LEADING_MIN, buildSpacingPanel, clampTo, readNumber } from "./spacing.js";
 import { currentColor, currentSize, setColor, setSizeInput, stepSize } from "./toolbar.js";
@@ -149,17 +149,17 @@ export function openLineEditor(ln) {
     text: ln.text,
     size: ln.size,
     color: ln.color,
-    bold: isBoldFont(ln.base_font),
+    bold: isBoldLine(ln),
     bg: sampleBackground(ln.bbox),
     kerning: ln.tracking ?? 0,
     leading: ln.leading ?? null,
+    runs: ln.runs ?? null,
     onCommit: (value, settings, page, runs) => {
       const size = currentSize(ln.size);
       const color = currentColor();
-      const bold = isBoldFont(ln.base_font);
-      const marked = runs.some((r) => r.bold !== bold);
+      const changedRuns = JSON.stringify(runs) !== JSON.stringify(ln.runs ?? [{ text: ln.text, bold: isBoldLine(ln) }]);
       if (value === ln.text && size === ln.size && color === ln.color && fontKey() === "auto"
-        && settings.kerning === (ln.tracking ?? 0) && settings.leading === (ln.leading ?? null) && !marked) return null;
+        && settings.kerning === (ln.tracking ?? 0) && settings.leading === (ln.leading ?? null) && !changedRuns) return null;
       const op = {
         type: "replace_span",
         page,
@@ -176,7 +176,7 @@ export function openLineEditor(ln) {
         tracking: settings.kerning,
         leading: settings.leading,
       };
-      if (marked) op.runs = runs;
+      if (ln.runs || changedRuns) op.runs = runs;
       return [op];
     },
   });
@@ -192,7 +192,7 @@ export function onPagePress(e) {
   endEdit(true);
 }
 
-export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, leading = null, multi = false, check = null, onCommit }) {
+export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, leading = null, runs = null, multi = false, check = null, onCommit }) {
   endEdit(true);
   const page = state.page;
   const s = scaleFactor();
@@ -229,6 +229,7 @@ export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, le
   ed.style.fontSize = `${size / s}px`;
   ed.style.color = color;
   ed.style.fontWeight = bold ? "700" : "400";
+  if (runs) setRuns(ed, runs, bold);
   ed.style.fontFamily = `Helvetica, Arial, ${CJK_FONT}`;
   ed.textContent = text;
   const backdrop = document.createElement("div");
@@ -382,7 +383,7 @@ export function openSelectionEditor(items) {
     text: lines.map((ln) => ln.text).join("\n"),
     size: first.size,
     color: first.color,
-    bold: isBoldFont(first.base_font),
+    bold: isBoldLine(first),
     bg: sampleBackground(box),
     kerning: initial,
     multi: true,
@@ -402,7 +403,7 @@ export function openSelectionEditor(items) {
         : stackMoves(lines, settings.leading);
       const font = fontKey() === "auto" ? null : fontKey();
       const edits = moves
-        .map((m, i) => ({ ...m, text: parts[i], tracking: trackOf(m.ln), font }))
+        .map((m, i) => ({ ...m, text: parts[i], tracking: trackOf(m.ln), font, runs: parts[i] === m.ln.text ? m.ln.runs ?? null : null }))
         .filter(({ ln, dx, dy, text, tracking }) => text !== ln.text || tracking !== (ln.tracking ?? 0)
           || Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5);
       return edits.length ? moveOpsFor(edits, page) : null;

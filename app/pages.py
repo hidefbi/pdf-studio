@@ -105,6 +105,28 @@ def _font_key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", base.lower())
 
 
+def _bold_name(name: str) -> bool:
+    return any(w in name.lower() for w in ("bold", "black", "heavy", "semibold", "demi"))
+
+
+def _line_runs(spans: list, text: str):
+    runs = []
+    for span in spans:
+        if not span["text"]:
+            continue
+        bold = _bold_name(span["font"])
+        if runs and runs[-1]["bold"] == bold:
+            runs[-1]["text"] += span["text"]
+        else:
+            runs.append({"text": span["text"], "bold": bold})
+    runs[0]["text"] = runs[0]["text"].lstrip()
+    runs[-1]["text"] = runs[-1]["text"].rstrip()
+    runs = [run for run in runs if run["text"]]
+    if len({run["bold"] for run in runs}) < 2 or "".join(run["text"] for run in runs) != text:
+        return None
+    return runs
+
+
 def _match_font_xref(span_font: str, names: list) -> int:
     key = _font_key(span_font)
     if len(key) < 4:
@@ -170,7 +192,7 @@ def _text_lines_uncached(doc_id: str, index: int) -> dict:
                 main = max(spans, key=lambda s: len(s["text"]))
                 box = pymupdf.Rect(line["bbox"])
                 underlined = any(_overlap_area(r, box) > 0.5 * max(1.0, box.width * box.height) for r in underlines)
-                lines.append({
+                item = {
                     "underlined": underlined,
                     "block": [round(v, 2) for v in block["bbox"]],
                     "text": "".join(s["text"] for s in line["spans"]).strip(),
@@ -182,7 +204,11 @@ def _text_lines_uncached(doc_id: str, index: int) -> dict:
                     "base_font": main["font"],
                     "tracking": _tracking_at(line["bbox"], spacing),
                     "leading": None,
-                })
+                }
+                runs = _line_runs(line["spans"], item["text"])
+                if runs:
+                    item["runs"] = runs
+                lines.append(item)
     finally:
         doc.close()
     lines.sort(key=lambda ln: (ln["bbox"][1], ln["bbox"][0]))

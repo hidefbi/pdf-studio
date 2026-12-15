@@ -2,7 +2,7 @@ import { $, endEdit, hexToRgb, state, t, toast } from "./core.js";
 import { fontKey, hasEditSelection, isCustomFont, openSelectionEditor, toggleSelectionBold } from "./editor.js";
 import { runAction } from "./files.js";
 import { rowBaseline, fitsPage } from "./arrange.js";
-import { alignOf, isBoldFont, isItalicFont, placeLines, sameLine, selectedItems, selectionAlign, sizesMixed, unionBox } from "./selection.js";
+import { alignOf, isBoldLine, isItalicFont, placeLines, sameLine, selectedItems, selectionAlign, sizesMixed, unionBox } from "./selection.js";
 import { setSizeInput } from "./toolbar.js";
 import { applyOps } from "./tools.js";
 import { scaleFactor } from "./view.js";
@@ -17,7 +17,7 @@ export function showStyleBar() {
   }
   bar.hidden = false;
   const every = (fn) => items.every(fn);
-  bar.querySelector('[data-act="bold"]').classList.toggle("active", every((ln) => isBoldFont(ln.base_font)));
+  bar.querySelector('[data-act="bold"]').classList.toggle("active", every((ln) => isBoldLine(ln)));
   bar.querySelector('[data-act="italic"]').classList.toggle("active", every((ln) => isItalicFont(ln.base_font)));
   bar.querySelector('[data-act="underline"]').classList.toggle("active", every((ln) => Boolean(ln.underlined)));
   const alignable = items.length > 1 || Boolean(alignOf(items[0]));
@@ -56,13 +56,14 @@ export function hideStyleBar() {
   $("#style-bar").hidden = true;
 }
 
-export function styleOp(ln, text) {
+export function styleOp(ln, text, runs = ln.runs ?? null) {
   return {
     type: "replace_span",
     page: state.page,
     rect: ln.bbox,
     origin: ln.origin,
     text,
+    runs,
     font: fontKey(),
     base_font: ln.base_font,
     font_xref: fontKey() === "auto" ? ln.font_xref : 0,
@@ -113,18 +114,16 @@ export async function applyStyle(act, value) {
     const enable = !items.every((ln) => ln.underlined);
     items.forEach((ln) => ops.push({ type: "set_underline", page: state.page, rect: ln.bbox, enabled: enable }));
   } else {
-    const toggleBold = !items.every((ln) => isBoldFont(ln.base_font));
+    const toggleBold = !items.every((ln) => isBoldLine(ln));
     const toggleItalic = !items.every((ln) => isItalicFont(ln.base_font));
     items.forEach((ln) => {
-      const text = editedLn && sameLine(ln, editedLn) ? editedText : ln.text;
+      const edited = editedLn && sameLine(ln, editedLn);
+      const text = edited ? editedText : ln.text;
       if (!text.trim()) return;
-      const op = styleOp(ln, text);
+      const runs = edited ? editedRuns : ln.runs ?? null;
+      const op = styleOp(ln, text, runs && act === "bold" ? runs.map((r) => ({ ...r, bold: toggleBold })) : runs);
       if (target !== null) op.size = target;
       if (act === "bold") op.bold = toggleBold;
-      if (editedRuns && editedLn && sameLine(ln, editedLn)) {
-        const runs = editedRuns.map((r) => ({ ...r, bold: act === "bold" ? toggleBold : r.bold }));
-        if (runs.some((r) => r.bold !== isBoldFont(ln.base_font))) op.runs = runs;
-      }
       if (act === "italic") op.italic = toggleItalic;
       if (act.startsWith("align-")) {
         op.align = act.slice(6);
