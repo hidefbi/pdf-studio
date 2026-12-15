@@ -1,5 +1,5 @@
 import { $, endEdit, hexToRgb, state, t, toast } from "./core.js";
-import { fontKey, isCustomFont, openSelectionEditor } from "./editor.js";
+import { fontKey, hasEditSelection, isCustomFont, openSelectionEditor, toggleSelectionBold } from "./editor.js";
 import { runAction } from "./files.js";
 import { rowBaseline, fitsPage } from "./arrange.js";
 import { alignOf, isBoldFont, isItalicFont, placeLines, sameLine, selectedItems, selectionAlign, sizesMixed, unionBox } from "./selection.js";
@@ -32,6 +32,9 @@ export function showStyleBar() {
   const count = bar.querySelector(".style-count");
   count.hidden = items.length < 2;
   count.textContent = t("selected_lines", { n: items.length });
+  const custom = isCustomFont(fontKey());
+  bar.querySelector('[data-act="bold"]').disabled = custom;
+  bar.querySelector('[data-act="italic"]').disabled = custom;
   if (state.edit?.multi) bar.querySelectorAll("button").forEach((btn) => { btn.disabled = true; });
   const size = state.selected.size;
   bar.querySelector(".style-size").textContent = String(size);
@@ -92,15 +95,17 @@ export async function applyStyle(act, value) {
   if (act === "larger") target = state.selected.size + 1;
   if (act === "smaller") target = Math.max(1, state.selected.size - 1);
   if (act === "size") target = value;
-  if ((act === "bold" || act === "italic") && isCustomFont(fontKey())) {
-    toast(t("font_no_style"), true);
+  if (act === "bold" && state.edit && !state.edit.multi && hasEditSelection(state.edit.el)) {
+    toggleSelectionBold(state.edit.el, state.edit.base);
     return;
   }
   let editedLn = null;
   let editedText = null;
+  let editedRuns = null;
   if (state.edit) {
     editedLn = state.edit.ln;
     editedText = state.edit.text();
+    editedRuns = state.edit.runs();
     endEdit(false);
   }
   const ops = [];
@@ -116,6 +121,10 @@ export async function applyStyle(act, value) {
       const op = styleOp(ln, text);
       if (target !== null) op.size = target;
       if (act === "bold") op.bold = toggleBold;
+      if (editedRuns && editedLn && sameLine(ln, editedLn)) {
+        const runs = editedRuns.map((r) => ({ ...r, bold: act === "bold" ? toggleBold : r.bold }));
+        if (runs.some((r) => r.bold !== isBoldFont(ln.base_font))) op.runs = runs;
+      }
       if (act === "italic") op.italic = toggleItalic;
       if (act.startsWith("align-")) {
         op.align = act.slice(6);

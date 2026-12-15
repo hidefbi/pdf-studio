@@ -54,6 +54,92 @@ export function sampleBackground(bbox) {
   return `rgb(${median(reds)}, ${median(greens)}, ${median(blues)})`;
 }
 
+function charRuns(el, base) {
+  const runs = [];
+  const push = (text, bold) => {
+    const last = runs[runs.length - 1];
+    if (last && last.bold === bold) last.text += text;
+    else runs.push({ text, bold });
+  };
+  const walk = (node, bold) => {
+    node.childNodes.forEach((child) => {
+      if (child.nodeType === Node.TEXT_NODE) push(child.data, bold);
+      else if (child.nodeName === "B") walk(child, true);
+      else if (child.dataset.plain !== undefined) walk(child, false);
+      else walk(child, bold);
+    });
+  };
+  walk(el, base);
+  return runs;
+}
+
+function setRuns(el, runs, base) {
+  el.replaceChildren(...runs.map(({ text, bold }) => {
+    if (bold === base) return document.createTextNode(text);
+    const node = document.createElement(bold ? "b" : "span");
+    node.textContent = text;
+    if (!bold) {
+      node.dataset.plain = "";
+      node.style.fontWeight = "400";
+    }
+    return node;
+  }));
+}
+
+function selectedOffsets(el) {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return null;
+  const range = sel.getRangeAt(0);
+  if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) return null;
+  const offsetOf = (node, offset) => {
+    const pre = document.createRange();
+    pre.selectNodeContents(el);
+    pre.setEnd(node, offset);
+    return pre.toString().length;
+  };
+  const start = offsetOf(range.startContainer, range.startOffset);
+  const end = offsetOf(range.endContainer, range.endOffset);
+  return start < end ? { start, end } : null;
+}
+
+function selectOffsets(el, start, end) {
+  const locate = (offset) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let left = offset;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (left <= node.data.length) return [node, left];
+      left -= node.data.length;
+    }
+    return [el, el.childNodes.length];
+  };
+  const range = document.createRange();
+  range.setStart(...locate(start));
+  range.setEnd(...locate(end));
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+export function hasEditSelection(el) {
+  return selectedOffsets(el) !== null;
+}
+
+export function toggleSelectionBold(el, base) {
+  const range = selectedOffsets(el);
+  if (!range) return;
+  const units = charRuns(el, base).flatMap(({ text, bold }) => text.split("").map((c) => ({ c, bold })));
+  const on = !units.slice(range.start, range.end).every((u) => u.bold);
+  for (let i = range.start; i < range.end; i++) units[i].bold = on;
+  const runs = [];
+  units.forEach(({ c, bold }) => {
+    const last = runs[runs.length - 1];
+    if (last && last.bold === bold) last.text += c;
+    else runs.push({ text: c, bold });
+  });
+  setRuns(el, runs, base);
+  selectOffsets(el, range.start, range.end);
+}
+
 export function openLineEditor(ln) {
   selectOnly(ln);
   setSizeInput(ln.size);
@@ -67,12 +153,14 @@ export function openLineEditor(ln) {
     bg: sampleBackground(ln.bbox),
     kerning: ln.tracking ?? 0,
     leading: ln.leading ?? null,
-    onCommit: (value, settings, page) => {
+    onCommit: (value, settings, page, runs) => {
       const size = currentSize(ln.size);
       const color = currentColor();
+      const bold = isBoldFont(ln.base_font);
+      const marked = runs.some((r) => r.bold !== bold);
       if (value === ln.text && size === ln.size && color === ln.color && fontKey() === "auto"
-        && settings.kerning === (ln.tracking ?? 0) && settings.leading === (ln.leading ?? null)) return null;
-      return [{
+        && settings.kerning === (ln.tracking ?? 0) && settings.leading === (ln.leading ?? null) && !marked) return null;
+      const op = {
         type: "replace_span",
         page,
         rect: ln.bbox,
@@ -87,7 +175,9 @@ export function openLineEditor(ln) {
         block: ln.block || null,
         tracking: settings.kerning,
         leading: settings.leading,
-      }];
+      };
+      if (marked) op.runs = runs;
+      return [op];
     },
   });
   if (state.edit) state.edit.ln = ln;
@@ -207,7 +297,7 @@ export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, le
     if (state.editor === ed) state.editor = null;
     if (state.edit && state.edit.el === ed) state.edit = null;
     if (!save) return;
-    const ops = onCommit(value, settings, page);
+    const ops = onCommit(value, settings, page, charRuns(ed, bold));
     if (ops) runAction(() => applyOps(ops));
   };
   state.edit = {
@@ -216,7 +306,9 @@ export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, le
     multi,
     ln: null,
     text: () => ed.innerText.replace(/\n+$/, ""),
-    pending: () => onCommit(ed.innerText.replace(/\n+$/, ""), readSettings(), page),
+    base: bold,
+    runs: () => charRuns(ed, bold),
+    pending: () => onCommit(ed.innerText.replace(/\n+$/, ""), readSettings(), page, charRuns(ed, bold)),
     finish,
   };
   spacingPanel.addEventListener("keydown", (e) => {
@@ -257,6 +349,9 @@ export function startEditor({ bbox, text, size, color, bold, bg, kerning = 0, le
     } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "<" || e.key === ">")) {
       e.preventDefault();
       stepSize(e.key === ">" ? 1 : -1);
+    } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "b" && !multi) {
+      e.preventDefault();
+      toggleSelectionBold(ed, bold);
     }
   });
   // Safari gives buttons no focus on click, so wait for focus to settle.

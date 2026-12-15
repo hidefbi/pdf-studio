@@ -253,6 +253,21 @@ def _place_text(page: pymupdf.Page, doc: pymupdf.Document, rect: pymupdf.Rect, t
     return "collide" if collide else "ok"
 
 
+def place_runs(page: pymupdf.Page, doc: pymupdf.Document, origin, runs, size: float, color,
+               tracking: float, key_for) -> str:
+    x0, baseline = origin[0], origin[1]
+    words = [pymupdf.Rect(w[:4]) for w in page.get_text("words")]
+    cx = x0
+    for run in runs:
+        fonts = _choose_font(page, doc, run.text, 0, key_for(run.bold), None)
+        for seg in _segments(run.text):
+            alias, font = _pick(fonts, seg)
+            _insert_run(page, pymupdf.Point(cx, baseline), seg, alias, size, color, tracking)
+            cx += font.text_length(seg, fontsize=size) + tracking * len(seg)
+    box = pymupdf.Rect(x0, baseline - size * 0.85, cx, baseline + size * 0.25)
+    return "collide" if any(_overlap_area(w, box) > 2 for w in words) else "ok"
+
+
 def _page_at(doc: pymupdf.Document, index: int) -> pymupdf.Page:
     if not 0 <= index < doc.page_count:
         raise ValueError("page does not exist")

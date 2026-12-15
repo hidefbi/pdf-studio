@@ -11,6 +11,7 @@ It started as a way to fix a few lines in a PDF without paying for a big suite. 
 **Text**
 
 - Click any line to edit it. Fonts, size, color, bold, italic, and underline all work on edited text.
+- Select part of a line in the editor and press Bold or Ctrl/Cmd+B to bold just that part.
 - Select a row of lines to line up their baselines.
 - Select several lines and edit them together in one box. Paste a block of lines to fill them in order. Leading stacks the selected lines from the top, and kerning is shared across them.
 - Add new text anywhere on a page. Text can be left, center, or right aligned.

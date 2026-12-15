@@ -21,6 +21,7 @@ from .text import (
     _page_at,
     _place_text,
     _style_variant,
+    place_runs,
     _tracking_value,
 )
 
@@ -169,6 +170,11 @@ def _delete_picture(doc: pymupdf.Document, page: pymupdf.Page, op: "Op") -> None
     _write_page_content(doc, page, data[:spot.start()] + data[spot.end():])
 
 
+class StyleRun(BaseModel):
+    text: str
+    bold: bool
+
+
 class Op(BaseModel):
     type: str
     page: int = 0
@@ -197,6 +203,7 @@ class Op(BaseModel):
     italic: Optional[bool] = None
     tracking: Optional[float] = None
     leading: Optional[float] = None
+    runs: Optional[list[StyleRun]] = None
 
 
 class OpsRequest(BaseModel):
@@ -314,6 +321,12 @@ def _apply_op(doc: pymupdf.Document, op: Op) -> Optional[str]:
         if not op.text:
             return None
         origin = op.origin if op.type == "replace_span" else None
+        if op.type == "replace_span" and op.runs:
+            explicit = op.font if op.font and op.font != "auto" else None
+            status = place_runs(page, doc, origin, op.runs, op.size, op.color, tracking,
+                                lambda bold: _style_variant(explicit, bold, op.italic) if explicit
+                                else _base_key(op.base_font, force_bold=bold, force_italic=op.italic))
+            return None if status == "ok" else f"page {op.page + 1}: text overlaps nearby content"
         font, xref = op.font, op.font_xref
         if op.type == "replace_span" and font and font != "auto":
             font, xref = _style_variant(font, op.bold, op.italic), 0
