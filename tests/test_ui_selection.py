@@ -342,10 +342,10 @@ def test_right_click_delete_removes_the_selected_lines(ui, server):
     page.wait_for_timeout(300)
     boxes.nth(3).click(button="right")
     page.wait_for_timeout(200)
-    menu = page.locator("#text-menu")
+    menu = page.locator("#ctx-menu [data-group=text]")
     assert menu.is_visible()
     assert page.locator(".tl-box.selected").count() == 4
-    page.locator('#text-menu button[data-text="delete"]').click()
+    page.locator('#ctx-menu button[data-text="delete"]').click()
     page.wait_for_timeout(800)
     assert len(lines_of(server.base, doc)) == before - 4
     assert not menu.is_visible()

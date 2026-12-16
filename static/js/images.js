@@ -1,3 +1,4 @@
+import { hideMenu, showMenu } from "./menu.js";
 import { $, api, getJson, state } from "./core.js";
 import { scaleFactor } from "./view.js";
 import { applyOps } from "./tools.js";
@@ -62,7 +63,7 @@ export function bindImageBox(box, img) {
   box.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || state.tool !== "select") return;
     e.preventDefault();
-    hideImageMenu();
+    hideMenu();
     selectImage(img);
     startImageMove(e, img);
   });
@@ -70,7 +71,7 @@ export function bindImageBox(box, img) {
     if (state.tool !== "select") return;
     e.preventDefault();
     selectImage(img);
-    showImageMenu(e.clientX, e.clientY);
+    showMenu(e.clientX, e.clientY, "image");
   });
 }
 
@@ -152,22 +153,9 @@ export async function resizeImage(img, target) {
   await applyOps([{ type: "resize_image", page: state.page, xref: img.xref, rect: img.bbox, dest: target }]);
 }
 
-export function showImageMenu(x, y) {
-  const menu = $("#img-menu");
-  menu.hidden = false;
-  const w = menu.offsetWidth;
-  const h = menu.offsetHeight;
-  menu.style.left = `${Math.min(x, window.innerWidth - w - 6)}px`;
-  menu.style.top = `${Math.min(y, window.innerHeight - h - 6)}px`;
-}
-
-export function hideImageMenu() {
-  $("#img-menu").hidden = true;
-}
-
 export async function pictureAction(action) {
   const sel = state.imageSel;
-  hideImageMenu();
+  hideMenu();
   if (!sel || sel.page !== state.page) return;
   if (action === "delete") {
     state.imageSel = null;
@@ -180,16 +168,10 @@ export async function pictureAction(action) {
 }
 
 export function bindPictureMenu() {
-  const menu = $("#img-menu");
-  menu.addEventListener("mousedown", (e) => e.preventDefault());
-  menu.addEventListener("click", (e) => {
+  $("#ctx-menu").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-img]");
     if (btn) pictureAction(btn.dataset.img);
   });
-  document.addEventListener("pointerdown", (e) => {
-    if (!menu.contains(e.target)) hideImageMenu();
-  });
-  window.addEventListener("scroll", hideImageMenu, true);
 }
 
 export function startImageMove(e, img) {

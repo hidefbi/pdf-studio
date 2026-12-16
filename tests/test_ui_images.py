@@ -93,7 +93,7 @@ def test_right_click_on_text_over_picture_opens_picture_menu(ui_small, server):
     bb = line.bounding_box()
     page.mouse.click(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2, button="right")
     page.wait_for_timeout(300)
-    assert page.locator("#img-menu").is_visible()
+    assert page.locator("#ctx-menu [data-group=image]").is_visible()
     assert not ui.errors
 
 
@@ -115,10 +115,10 @@ def test_picture_menu_and_delete_key_in_browser(ui_small, server):
     page.wait_for_timeout(300)
     page.mouse.click(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2, button="right")
     page.wait_for_timeout(300)
-    assert page.locator("#img-menu").is_visible()
-    page.locator("#img-menu [data-img='bottom']").click()
+    assert page.locator("#ctx-menu [data-group=image]").is_visible()
+    page.locator("#ctx-menu [data-img='bottom']").click()
     page.wait_for_timeout(1300)
-    assert not page.locator("#img-menu").is_visible()
+    assert not page.locator("#ctx-menu [data-group=image]").is_visible()
     assert len(call(server.base, "GET", f"/api/docs/{doc}/pages/0/images")[1]["images"]) == 1
 
     box = page.locator(".img-box").first

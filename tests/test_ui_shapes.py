@@ -198,8 +198,8 @@ def test_delete_key_and_menu_remove_rect_in_browser(ui_small, server, tmp_path):
 
     page.locator(".shape-box").nth(0).click(button="right")
     page.wait_for_timeout(300)
-    assert page.locator("#shape-menu").is_visible()
-    page.locator("#shape-menu button[data-shape=delete]").click()
+    assert page.locator("#ctx-menu [data-group=shape]").is_visible()
+    page.locator("#ctx-menu button[data-shape=delete]").click()
     page.wait_for_timeout(1000)
 
     lines, fills = shape_drawings(server.base, doc)

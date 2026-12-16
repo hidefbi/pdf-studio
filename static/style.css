@@ -267,3 +267,4 @@ input[type="color"] { width: 36px; height: 30px; border: 1px solid var(--line); 
 .row .grow { flex: 1; }
 .row .narrow { width: 64px; }
 .row .label { color: #5b6472; font-size: 13px; white-space: nowrap; }
+.ctx-menu [data-group][hidden] { display: none; }

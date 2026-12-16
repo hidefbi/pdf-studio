@@ -2,8 +2,9 @@ import { copySelection, onPasteEvent } from "./clipboard.js";
 import { $, api, getJson, hexToRgb, showError, state } from "./core.js";
 import { openLineEditor, placeBox } from "./editor.js";
 import { runAction } from "./files.js";
-import { bindImageBox, bindPictureMenu, ensureImages, hideImageMenu, imageOfBox, isImageSelected, pictureAction, pictureUnderPoint, restoreImageSelection, selectImage, showImageMenu, syncImageHandles } from "./images.js";
-import { bindShapeBox, deleteShape, ensureShapes, hideShapeMenu, hitBox, isSelectable, isShapeSelected, restoreShapeSelection, shapeOfBox, syncShapeBar, syncShapeHandles } from "./shapes.js";
+import { bindImageBox, bindPictureMenu, ensureImages, imageOfBox, isImageSelected, pictureAction, pictureUnderPoint, restoreImageSelection, selectImage, syncImageHandles } from "./images.js";
+import { bindMenu, hideMenu, showMenu } from "./menu.js";
+import { bindShapeBox, deleteShape, ensureShapes, hitBox, isSelectable, isShapeSelected, restoreShapeSelection, shapeOfBox, syncShapeBar, syncShapeHandles } from "./shapes.js";
 import { hideStyleBar, showStyleBar } from "./stylebar.js";
 import { applyOps, queueWrite, sendOps, writesBusy } from "./tools.js";
 import { scaleFactor } from "./view.js";
@@ -182,31 +183,10 @@ export function deleteSelection() {
   runAction(() => applyOps(items.map((ln) => ({ type: "erase_text", page: state.page, rect: ln.bbox, origin: ln.origin }))));
 }
 
-export function showTextMenu(x, y) {
-  const menu = $("#text-menu");
-  menu.hidden = false;
-  const w = menu.offsetWidth;
-  const h = menu.offsetHeight;
-  menu.style.left = `${Math.min(x, window.innerWidth - w - 6)}px`;
-  menu.style.top = `${Math.min(y, window.innerHeight - h - 6)}px`;
-}
-
-export function hideTextMenu() {
-  $("#text-menu").hidden = true;
-}
-
 export function bindTextMenu() {
-  const menu = $("#text-menu");
-  menu.addEventListener("mousedown", (e) => e.preventDefault());
-  menu.addEventListener("click", (e) => {
-    if (!e.target.closest("button[data-text]")) return;
-    hideTextMenu();
-    deleteSelection();
+  $("#ctx-menu").addEventListener("click", (e) => {
+    if (e.target.closest("button[data-text]")) deleteSelection();
   });
-  document.addEventListener("pointerdown", (e) => {
-    if (!menu.contains(e.target)) hideTextMenu();
-  });
-  window.addEventListener("scroll", hideTextMenu, true);
 }
 
 export function clearSelection() {
@@ -328,11 +308,11 @@ export function bindLineBox(box, ln, lines) {
     const picture = state.tool === "select" ? pictureUnderPoint(e) : null;
     if (picture) {
       selectImage(imageOfBox(picture));
-      showImageMenu(e.clientX, e.clientY);
+      showMenu(e.clientX, e.clientY, "image");
       return;
     }
     if (!isSelected(ln)) selectOnly(ln);
-    showTextMenu(e.clientX, e.clientY);
+    showMenu(e.clientX, e.clientY, "text");
   });
   box.addEventListener("dblclick", () => {
     if (state.tool === "select" && !boxIsStale()) openLineEditor(ln);
@@ -573,6 +553,7 @@ export function arrowNudge(e) {
 }
 
 export function bindSelectionKeys() {
+  bindMenu();
   bindPictureMenu();
   bindTextMenu();
   document.addEventListener("paste", onPasteEvent);
@@ -595,16 +576,8 @@ export function bindSelectionKeys() {
       deleteSelection();
       return;
     }
-    if (e.key === "Escape" && !$("#shape-menu").hidden) {
-      hideShapeMenu();
-      return;
-    }
-    if (e.key === "Escape" && !$("#text-menu").hidden) {
-      hideTextMenu();
-      return;
-    }
-    if (e.key === "Escape" && !$("#img-menu").hidden) {
-      hideImageMenu();
+    if (e.key === "Escape" && !$("#ctx-menu").hidden) {
+      hideMenu();
       return;
     }
     if (e.key === "Escape" && !state.editor && (state.selected || state.imageSel || state.shapeSel)) {
