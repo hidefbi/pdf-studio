@@ -51,6 +51,7 @@ export function restoreImageSelection(images) {
 
 export function selectImage(img) {
   state.selected = null;
+  state.shapeSel = null;
   state.imageSel = { page: state.page, xref: img.xref, bbox: img.bbox };
   hideStyleBar();
   syncSelectionDom();

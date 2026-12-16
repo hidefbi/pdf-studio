@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from .config import MAX_PAGES, MAX_RENDER_SCALE
 from .linetext import spacing_map
+from .shapes import shapes_of
 from .store import (
     _check_index,
     _check_pixels,
@@ -98,6 +99,18 @@ def page_images(doc_id: str, index: int):
     finally:
         doc.close()
     return {"images": images}
+
+
+@router.get("/api/docs/{doc_id}/pages/{index}/shapes")
+def page_shapes(doc_id: str, index: int):
+    path = _doc_dir(doc_id)
+    doc = pymupdf.open(path / "current.pdf")
+    try:
+        _check_index(doc, index)
+        shapes, clipped = shapes_of(doc[index])
+    finally:
+        doc.close()
+    return {"shapes": shapes, "clipped": clipped}
 
 
 def _font_key(name: str) -> str:

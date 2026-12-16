@@ -1,0 +1,256 @@
+from __future__ import annotations
+
+import pymupdf
+
+from support import call, doc_id_of, saved_pdf, word_text
+
+
+def make_pdf(path, nearby=False, clip=False):
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=300)
+    page.insert_text((60, 220), "Keep me", fontsize=14)
+    page.draw_line((50, 100), (250, 100), color=(1, 0, 0), width=2)
+    page.draw_rect(pymupdf.Rect(50, 130, 150, 170), color=None, fill=(0, 1, 0))
+    if nearby:
+        page.draw_rect(pymupdf.Rect(60, 140, 70, 150), color=None, fill=(0, 0, 0))
+    if clip:
+        page.clean_contents()
+        xref = page.get_contents()[0]
+        data = doc.xref_stream(xref)
+        doc.update_stream(xref, b"q 0 0 300 300 re W n\n" + data + b"\nQ")
+    doc.save(path)
+    doc.close()
+    return path
+
+
+def shapes_of(base, doc):
+    return call(base, "GET", f"/api/docs/{doc}/pages/0/shapes")[1]
+
+
+def reshape(base, doc, body):
+    return call(base, "POST", f"/api/docs/{doc}/ops", {"ops": [{"type": "reshape_shape", "page": 0, **body}]})
+
+
+def drawings(base, doc):
+    return saved_pdf(base, doc)[0].get_drawings()
+
+
+def close(a, b):
+    return all(abs(x - y) < 0.6 for x, y in zip(a, b))
+
+
+def test_lists_lines_and_rects(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    body = shapes_of(server.base, doc)
+    assert body["clipped"] is False
+    kinds = sorted(s["kind"] for s in body["shapes"])
+    assert "line" in kinds and "rect" in kinds
+    line = next(s for s in body["shapes"] if s["kind"] == "line")
+    assert line["points"] == [[50.0, 100.0], [250.0, 100.0]]
+
+
+def test_stretch_line_keeps_color_width_and_text(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    line = next(s for s in shapes_of(server.base, doc)["shapes"] if s["kind"] == "line")
+    status, _ = reshape(server.base, doc, {
+        "kind": "line", "rect": line["rect"], "points": [[[50, 100], [300, 140]]],
+    })
+    assert status == 200
+    found = [d for d in drawings(server.base, doc) if d["type"] == "s" and d["items"][0][0] == "l"]
+    assert len(found) == 1 and len(found[0]["items"]) == 1
+    assert close(found[0]["rect"], (50, 100, 300, 140))
+    assert close(found[0]["color"], (1, 0, 0)) and abs(found[0]["width"] - 2) < 0.01
+    assert "Keep" in word_text(saved_pdf(server.base, doc)) and "me" in word_text(saved_pdf(server.base, doc))
+
+
+def test_stretch_rect_keeps_fill(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    rect = next(s for s in shapes_of(server.base, doc)["shapes"] if s["kind"] == "rect")
+    status, _ = reshape(server.base, doc, {"kind": "rect", "rect": rect["rect"], "dest": [50, 130, 220, 190]})
+    assert status == 200
+    found = [d for d in drawings(server.base, doc) if d["fill"] is not None and close(d["fill"], (0, 1, 0))]
+    assert len(found) == 1
+    assert close(found[0]["rect"], (50, 130, 220, 190))
+
+
+def test_stretch_leaves_nearby_drawings_alone(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf", nearby=True))
+    rect = next(s for s in shapes_of(server.base, doc)["shapes"]
+                if s["kind"] == "rect" and close(s["rect"], (50, 130, 150, 170)))
+    status, _ = reshape(server.base, doc, {"kind": "rect", "rect": rect["rect"], "dest": [50, 130, 220, 190]})
+    assert status == 200
+    assert any(close(d["rect"], (60, 140, 70, 150)) for d in drawings(server.base, doc))
+    assert any(close(d["rect"], (50, 130, 220, 190)) for d in drawings(server.base, doc))
+    assert "Keep" in word_text(saved_pdf(server.base, doc))
+
+
+def test_fill_and_stroke_pair_stretches_as_one(server, tmp_path):
+    path = tmp_path / "pair.pdf"
+    doc_ = pymupdf.open()
+    page = doc_.new_page(width=300, height=200)
+    page.clean_contents()
+    xref = page.get_contents()[0]
+    doc_.update_stream(xref, b"0 0 1 rg 50 130 100 40 re f\n0 1 0 RG 2 w 50 130 100 40 re S\n")
+    doc_.save(path)
+    doc_.close()
+    doc = doc_id_of(server.base, path)
+    rect = next(s for s in shapes_of(server.base, doc)["shapes"] if s["kind"] == "rect")
+    assert close(rect["rect"], (50, 30, 150, 70))
+    status, _ = reshape(server.base, doc, {"kind": "rect", "rect": rect["rect"], "dest": [50, 30, 200, 70]})
+    assert status == 200
+    found = [d for d in drawings(server.base, doc) if close(d["rect"], (50, 30, 200, 70))]
+    assert len(found) == 1 and close(found[0]["fill"], (0, 0, 1)) and close(found[0]["color"], (0, 1, 0))
+    assert abs(found[0]["width"] - 2) < 0.01
+    assert not any(close(d["rect"], (50, 30, 150, 70)) for d in drawings(server.base, doc))
+
+
+def test_ambiguous_duplicate_rects_are_refused(server, tmp_path):
+    path = tmp_path / "dup.pdf"
+    doc_ = pymupdf.open()
+    page = doc_.new_page(width=300, height=200)
+    page.draw_rect(pymupdf.Rect(50, 130, 150, 170), color=None, fill=(0, 1, 0))
+    page.draw_rect(pymupdf.Rect(50, 130, 150, 170), color=None, fill=(0, 1, 0))
+    doc_.save(path)
+    doc_.close()
+    doc = doc_id_of(server.base, path)
+    body = shapes_of(server.base, doc)
+    assert body["clipped"] is True and all(s["kind"] == "other" for s in body["shapes"])
+    status, body = reshape(server.base, doc, {"kind": "rect", "rect": [50, 130, 150, 170], "dest": [50, 130, 220, 190]})
+    assert status >= 400 and "shape_" in str(body)
+
+
+def test_clipped_page_shapes_are_locked(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "clipped.pdf", clip=True))
+    body = shapes_of(server.base, doc)
+    assert body["clipped"] is True and all(s["kind"] == "other" for s in body["shapes"])
+    line_rect = [50, 100, 250, 100]
+    status, body = reshape(server.base, doc, {"kind": "line", "rect": line_rect, "points": [[[50, 100], [300, 140]]]})
+    assert status >= 400 and "shape_clipped" in str(body)
+
+
+def test_restyle_line_and_rect_keeps_geometry(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    body = shapes_of(server.base, doc)
+    line = next(s for s in body["shapes"] if s["kind"] == "line")
+    assert close(line["color"], (1, 0, 0)) and line["fill"] is None
+    status, _ = reshape(server.base, doc, {
+        "kind": "line", "rect": line["rect"], "points": [[[50, 100], [250, 100]]],
+        "paint": True, "stroke": [0, 0, 1], "width": 4,
+    })
+    assert status == 200
+    found = [d for d in drawings(server.base, doc) if d["type"] == "s" and d["items"][0][0] == "l"]
+    assert len(found) == 1 and close(found[0]["rect"], (50, 100, 250, 100))
+    assert close(found[0]["color"], (0, 0, 1)) and abs(found[0]["width"] - 4) < 0.01
+
+    rect = next(s for s in shapes_of(server.base, doc)["shapes"] if s["kind"] == "rect")
+    status, _ = reshape(server.base, doc, {
+        "kind": "rect", "rect": rect["rect"], "dest": rect["rect"],
+        "paint": True, "stroke": [1, 0, 0], "fill": None, "width": 2,
+    })
+    assert status == 200
+    found = [d for d in drawings(server.base, doc) if close(d["rect"], (50, 130, 150, 170))]
+    assert len(found) == 1 and found[0]["fill"] is None and close(found[0]["color"], (1, 0, 0))
+
+
+def test_restyle_refuses_bad_values_without_touching_page(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    line = next(s for s in shapes_of(server.base, doc)["shapes"] if s["kind"] == "line")
+    status, body = reshape(server.base, doc, {
+        "kind": "line", "rect": line["rect"], "points": [[[50, 100], [250, 100]]],
+        "paint": True, "stroke": [0, 0, 1], "width": 0,
+    })
+    assert status >= 400 and "shape_bad_request" in str(body)
+    status, body = reshape(server.base, doc, {
+        "kind": "line", "rect": line["rect"], "points": [[[50, 100], [250, 100]]],
+        "paint": True, "stroke": None, "width": 2,
+    })
+    assert status >= 400 and "shape_bad_request" in str(body)
+    found = [d for d in drawings(server.base, doc) if d["type"] == "s"]
+    assert len(found) == 1 and close(found[0]["color"], (1, 0, 0)) and close(found[0]["rect"], (50, 100, 250, 100))
+
+
+def test_full_page_clip_does_not_lock(server, tmp_path):
+    src = make_pdf(tmp_path / "shapes.pdf")
+    doc = pymupdf.open(src)
+    page = doc[0]
+    page.clean_contents()
+    xref = page.get_contents()[0]
+    data = doc.xref_stream(xref)
+    doc.update_stream(xref, b"q 0 0 400 300 re W n\n" + data + b"\nQ")
+    full = tmp_path / "full.pdf"
+    doc.save(full)
+    doc.close()
+    doc_id = doc_id_of(server.base, full)
+    body = shapes_of(server.base, doc_id)
+    assert body["clipped"] is False
+    assert any(s["kind"] == "line" for s in body["shapes"])
+
+
+def test_axis_aligned_quad_fill_is_a_rect(server, tmp_path):
+    path = tmp_path / "quad.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=300, height=200)
+    shape = page.new_shape()
+    shape.draw_polyline([(10, 10), (60, 10), (60, 40), (10, 40), (10, 10)])
+    shape.finish(fill=(0, 0, 1), color=None)
+    shape.commit()
+    doc.save(path)
+    doc.close()
+    doc_id = doc_id_of(server.base, path)
+    rect = next(s for s in shapes_of(server.base, doc_id)["shapes"] if s["kind"] == "rect")
+    assert close(rect["rect"], (10, 10, 60, 40))
+    status, _ = reshape(server.base, doc_id, {"kind": "rect", "rect": rect["rect"], "dest": [10, 10, 90, 40]})
+    assert status == 200
+    found = [d for d in drawings(server.base, doc_id) if d["fill"] is not None and close(d["fill"], (0, 0, 1))]
+    assert len(found) == 1 and close(found[0]["rect"], (10, 10, 90, 40))
+
+
+def test_form_clip_locks_only_clipped_drawings(server, tmp_path):
+    src = pymupdf.open()
+    sp = src.new_page(width=400, height=300)
+    sp.draw_line((50, 100), (250, 100), color=(1, 0, 0), width=2)
+    dst = pymupdf.open()
+    dp = dst.new_page(width=400, height=300)
+    dp.show_pdf_page(pymupdf.Rect(0, 0, 400, 300), src, 0, clip=pymupdf.Rect(0, 0, 160, 300))
+    dp.draw_line((300, 50), (380, 50), color=(0, 0, 1), width=2)
+    path = tmp_path / "form.pdf"
+    dst.save(path)
+    dst.close()
+    doc = doc_id_of(server.base, path)
+    body = shapes_of(server.base, doc)
+    assert body["clipped"] is True
+    assert [s["kind"] for s in body["shapes"]].count("line") == 1
+    status, _ = reshape(server.base, doc, {"kind": "line", "rect": [170, 100, 370, 100], "points": [[[170, 100], [300, 120]]]})
+    assert status >= 400
+
+
+def test_rotated_page_locks_everything(server, tmp_path):
+    doc_ = pymupdf.open()
+    page = doc_.new_page(width=300, height=200)
+    page.draw_line((50, 50), (200, 50), color=(1, 0, 0), width=2)
+    page.set_rotation(90)
+    path = tmp_path / "rotated.pdf"
+    doc_.save(path)
+    doc_.close()
+    doc = doc_id_of(server.base, path)
+    body = shapes_of(server.base, doc)
+    assert body["clipped"] is True and all(s["kind"] == "other" for s in body["shapes"])
+    status, _ = reshape(server.base, doc, {"kind": "line", "rect": [50, 50, 200, 50], "points": [[[50, 50], [200, 70]]]})
+    assert status >= 400
+
+
+def test_blend_mode_locks_drawing(server, tmp_path):
+    doc_ = pymupdf.open()
+    page = doc_.new_page(width=300, height=200)
+    page.draw_line((50, 50), (200, 50), color=(1, 0, 0), width=2)
+    gs = doc_.get_new_xref()
+    doc_.update_object(gs, "<< /Type /ExtGState /BM /Multiply >>")
+    doc_.xref_set_key(page.xref, "Resources", f"<< /ExtGState << /GS1 {gs} 0 R >> >>")
+    content = page.get_contents()[0]
+    doc_.update_stream(content, b"q /GS1 gs\n" + doc_.xref_stream(content) + b"\nQ")
+    path = tmp_path / "blend.pdf"
+    doc_.save(path)
+    doc_.close()
+    doc = doc_id_of(server.base, path)
+    body = shapes_of(server.base, doc)
+    assert body["clipped"] is True and all(s["kind"] == "other" for s in body["shapes"])

@@ -21,6 +21,7 @@ export const state = {
   edit: null,
   layoutKey: "",
   imageCache: { key: "", images: [] },
+  shapeCache: { key: "", shapes: [], clipped: false },
   heartbeatTimer: null,
   tocDraft: [],
   lang: "en",
@@ -37,6 +38,7 @@ export const state = {
   hit: null,
   selected: null,
   imageSel: null,
+  shapeSel: null,
   clipboard: null,
   pointer: null,
 };

@@ -246,6 +246,21 @@ input[type="color"] { width: 36px; height: 30px; border: 1px solid var(--line); 
 .img-handle.ne { left: 100%; top: 0; cursor: nesw-resize; }
 .img-handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
 
+.shape-box { position: absolute; box-sizing: border-box; cursor: move; border: 1px dashed transparent; }
+.shape-box:hover { border-color: rgba(10,102,194,.7); }
+.shape-box.selected { border: 1px solid var(--accent); }
+.shape-handle { position: absolute; width: 10px; height: 10px; box-sizing: border-box; background: #fff; border: 1.5px solid var(--accent); border-radius: 2px; transform: translate(-50%, -50%); z-index: 2; }
+.shape-handle::after { content: ""; position: absolute; inset: -7px; }
+.shape-handle.h-nw, .shape-handle.h-se { cursor: nwse-resize; }
+.shape-handle.h-ne, .shape-handle.h-sw { cursor: nesw-resize; }
+.shape-handle.h-n, .shape-handle.h-s { cursor: ns-resize; }
+.shape-handle.h-e, .shape-handle.h-w { cursor: ew-resize; }
+.shape-handle.h-p1, .shape-handle.h-p2 { cursor: move; }
+.shape-bar label.shape-field { display: flex; align-items: center; gap: 6px; padding: 0 6px; color: #fff; font-size: 13px; }
+.shape-bar [hidden], .shape-bar label.shape-field[hidden] { display: none; }
+.shape-bar input[type="color"] { width: 28px; height: 24px; padding: 0; border: 0; background: transparent; }
+.shape-bar input[type="number"] { width: 64px; height: 26px; }
+
 .rows { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
 .row { display: flex; gap: 6px; align-items: center; }
 .row input { font: inherit; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; }

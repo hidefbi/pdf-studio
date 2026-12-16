@@ -6,6 +6,7 @@ import { closeFontDialog, deleteFont, openFontDialog, renderFontSelect, uploadFo
 import { runSearch } from "./search.js";
 import { arrowNudge, bindSelectionKeys, flushNudge } from "./selection.js";
 import { applyStyle, bindStyleBar } from "./stylebar.js";
+import { bindShapeBar } from "./shapes.js";
 import { applyOps, bindCanvas, queueWrite, recognizePage, setTool } from "./tools.js";
 import { openDoc, renderAll, renderPage } from "./view.js";
 
@@ -148,6 +149,7 @@ export function bindEvents() {
 
   $("#ocr-page").addEventListener("click", () => runAction(recognizePage));
   bindStyleBar();
+  bindShapeBar();
   bindSelectionKeys();
   $("#extract").addEventListener("click", () => {
     if (!state.docId) return;

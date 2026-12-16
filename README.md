@@ -22,6 +22,13 @@ It started as a way to fix a few lines in a PDF without paying for a big suite. 
 
 ![Adjusting line spacing and kerning](docs/screenshots/spacing.png)
 
+**Lines and color bars**
+
+- Drag the handles to stretch a line or a filled box. It stays sharp.
+- Pick the stroke, fill, and width from the bar that shows up.
+- Everything else on the page stays put when you stretch.
+- Clipped, rotated, or blended graphics can't be changed.
+
 **Pictures and marks**
 
 - Add PNG or JPEG images, then move and resize them.

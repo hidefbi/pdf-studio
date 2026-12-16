@@ -111,6 +111,11 @@
             <button type="button" data-act="row-baseline" data-i18n-title="style_row_baseline"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M4.5 13.5V9M8 13.5V5M11.5 13.5V7.5"/></svg></button>
             <button type="button" data-act="edit-selection" data-i18n-title="style_edit_selection"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg></button>
           </div>
+          <div id="shape-bar" class="style-bar shape-bar" hidden>
+            <label class="shape-field"><input id="shape-stroke-on" type="checkbox" checked><span data-i18n="shape_stroke">Stroke</span><input id="shape-stroke" type="color" value="#000000"></label>
+            <label id="shape-fill-field" class="shape-field"><input id="shape-fill-on" type="checkbox"><span data-i18n="shape_fill">Fill</span><input id="shape-fill" type="color" value="#ffffff"></label>
+            <label class="shape-field"><span data-i18n="shape_width">Width</span><input id="shape-width" type="number" min="0.1" max="50" step="0.5" value="1"></label>
+          </div>
         </div>
       </div>
     </main>

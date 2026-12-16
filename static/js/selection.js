@@ -3,6 +3,7 @@ import { $, api, getJson, hexToRgb, showError, state } from "./core.js";
 import { openLineEditor, placeBox } from "./editor.js";
 import { runAction } from "./files.js";
 import { bindImageBox, bindPictureMenu, ensureImages, hideImageMenu, imageOfBox, isImageSelected, pictureAction, pictureUnderPoint, restoreImageSelection, selectImage, showImageMenu, syncImageHandles } from "./images.js";
+import { bindShapeBox, ensureShapes, hitBox, isSelectable, isShapeSelected, restoreShapeSelection, shapeOfBox, syncShapeBar, syncShapeHandles } from "./shapes.js";
 import { hideStyleBar, showStyleBar } from "./stylebar.js";
 import { applyOps, queueWrite, sendOps, writesBusy } from "./tools.js";
 import { scaleFactor } from "./view.js";
@@ -37,6 +38,7 @@ export async function drawTextLayer() {
   layer.style.height = `${img.clientHeight}px`;
   const lines = await ensureLines();
   const images = await ensureImages();
+  const shapes = state.tool === "select" ? await ensureShapes() : { shapes: [] };
   if (run !== layerRun || (state.tool !== "replace" && state.tool !== "select")) return;
   layer.replaceChildren();
   if (state.tool === "select") {
@@ -45,6 +47,13 @@ export async function drawTextLayer() {
       box.className = "img-box";
       placeBox(box, pic.bbox);
       bindImageBox(box, pic);
+      layer.appendChild(box);
+    });
+    shapes.shapes.filter(isSelectable).forEach((shape) => {
+      const box = document.createElement("div");
+      box.className = "shape-box";
+      placeBox(box, hitBox(shape));
+      bindShapeBox(box, shape);
       layer.appendChild(box);
     });
   }
@@ -60,6 +69,7 @@ export async function drawTextLayer() {
   bindMarquee(layer, lines);
   restoreSelection(lines);
   restoreImageSelection(images);
+  if (state.tool === "select") restoreShapeSelection(shapes.shapes);
 }
 
 export const BOLD_NAME = /bold|black|heavy|semibold|demi/i;
@@ -149,6 +159,7 @@ export function sizesMixed(items) {
 export function setSelection(items, anchor) {
   flushNudge();
   state.imageSel = null;
+  state.shapeSel = null;
   state.selected = {
     page: state.page,
     items,
@@ -202,6 +213,7 @@ export function clearSelection() {
   flushNudge();
   state.selected = null;
   state.imageSel = null;
+  state.shapeSel = null;
   syncSelectionDom();
   hideStyleBar();
 }
@@ -213,6 +225,12 @@ export function syncSelectionDom() {
     el.classList.toggle("selected", on);
     syncImageHandles(el, on);
   });
+  document.querySelectorAll(".shape-box").forEach((el) => {
+    const on = isShapeSelected(shapeOfBox(el));
+    el.classList.toggle("selected", on);
+    syncShapeHandles(el, on);
+  });
+  syncShapeBar();
 }
 
 export function extendSelection(lines, ln, range, toggle) {
@@ -580,7 +598,7 @@ export function bindSelectionKeys() {
       hideImageMenu();
       return;
     }
-    if (e.key === "Escape" && !state.editor && (state.selected || state.imageSel)) {
+    if (e.key === "Escape" && !state.editor && (state.selected || state.imageSel || state.shapeSel)) {
       clearSelection();
       return;
     }

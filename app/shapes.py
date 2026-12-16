@@ -1,0 +1,327 @@
+import math
+import re
+
+import pymupdf
+
+MIN_PT = 1.0
+SAME_PT = 0.5
+COVER_PT = 2.0
+FILL_OPS = {"f", "F", "f*", "B", "B*", "b", "b*"}
+STROKE_OPS = {"S", "s", "B", "B*", "b", "b*"}
+SPACE = b" \t\r\n\f\x00"
+DELIM = b"()<>[]{}/%"
+IDENT = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+NUM = re.compile(rb"[-+]?(?:\d+\.?\d*|\.\d+)$")
+
+
+def drawings(page: pymupdf.Page):
+    return [d for d in page.get_drawings(extended=True) if d["type"] in ("f", "s", "fs")]
+
+
+def axis_quad(d: dict) -> bool:
+    pts = [(d["items"][0][1].x, d["items"][0][1].y)] + [(it[2].x, it[2].y) for it in d["items"]]
+    if len(pts) == 5 and pts[0] == pts[4]:
+        pts = pts[:4]
+    if len(pts) != 4:
+        return False
+    return all(abs(a[0] - b[0]) < 0.05 or abs(a[1] - b[1]) < 0.05
+               for a, b in zip(pts, pts[1:] + pts[:1]))
+
+
+def base_kind(d: dict) -> str:
+    items = d["items"]
+    if len(items) == 1 and d["type"] == "s" and items[0][0] == "l":
+        return "line"
+    if len(items) == 1 and items[0][0] == "re" and d["type"] in ("f", "fs", "s"):
+        return "rect"
+    if d["type"] == "f" and all(it[0] == "l" for it in items) and axis_quad(d):
+        return "rect"
+    return "other"
+
+
+def covers(box: pymupdf.Rect, page: pymupdf.Page) -> bool:
+    area = page.rect
+    return (box.x0 <= area.x0 + COVER_PT and box.y0 <= area.y0 + COVER_PT
+            and box.x1 >= area.x1 - COVER_PT and box.y1 >= area.y1 - COVER_PT)
+
+
+def _blended(d: dict) -> bool:
+    return d.get("blendmode") not in (None, "Normal") or d.get("opacity") not in (None, 1.0)
+
+
+def locked(page: pymupdf.Page) -> set:
+    if page.rotation % 360:
+        return {d["seqno"] for d in drawings(page)}
+    stack, out = [], set()
+    for d in page.get_drawings(extended=True):
+        level = d.get("level", 0)
+        if d["type"] == "clip":
+            scissor = d.get("scissor")
+            stack = stack[:level] + [scissor is not None and not covers(scissor, page)]
+        elif d["type"] == "group":
+            stack = stack[:level] + [_blended(d)]
+        elif d["type"] in ("f", "s", "fs"):
+            if d.get("layer") or _blended(d) or any(stack[:level]):
+                out.add(d["seqno"])
+    return out
+
+
+def tokens(data: bytes):
+    i, n = 0, len(data)
+    while i < n:
+        c = data[i:i + 1]
+        if c in SPACE:
+            i += 1
+        elif c == b"%":
+            while i < n and data[i:i + 1] not in (b"\r", b"\n"):
+                i += 1
+        elif c == b"(":
+            depth, j = 0, i
+            while j < n:
+                ch = data[j:j + 1]
+                if ch == b"\\":
+                    j += 2
+                    continue
+                if ch == b"(":
+                    depth += 1
+                elif ch == b")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            yield "other", None, i, j + 1
+            i = j + 1
+        elif c == b"<":
+            j = i + 2 if data[i:i + 2] == b"<<" else data.find(b">", i) + 1 or n
+            yield "other", None, i, j
+            i = j
+        elif c == b">":
+            j = i + 2 if data[i:i + 2] == b">>" else i + 1
+            yield "other", None, i, j
+            i = j
+        elif c in b"[]{}":
+            yield "delim", None, i, i + 1
+            i += 1
+        elif c == b"/":
+            j = i + 1
+            while j < n and data[j:j + 1] not in SPACE + DELIM:
+                j += 1
+            yield "other", None, i, j
+            i = j
+        else:
+            j = i
+            while j < n and data[j:j + 1] not in SPACE + DELIM:
+                j += 1
+            if j == i:
+                j += 1
+            word = data[i:j]
+            if NUM.match(word):
+                yield "num", float(word), i, j
+            else:
+                yield "op", word.decode("latin-1"), i, j
+            i = j
+
+
+def _mul(m, n):
+    a1, b1, c1, d1, e1, f1 = m
+    a2, b2, c2, d2, e2, f2 = n
+    return (a1 * a2 + b1 * c2, a1 * b2 + b1 * d2, c1 * a2 + d1 * c2, c1 * b2 + d1 * d2,
+            e1 * a2 + f1 * c2 + e2, e1 * b2 + f1 * d2 + f2)
+
+
+def _pt(ctm, x, y):
+    a, b, c, d, e, f = ctm
+    return a * x + c * y + e, b * x + d * y + f
+
+
+def _floats(args, k):
+    return len(args) >= k and all(isinstance(v, float) for v in args[-k:])
+
+
+def paint_events(page: pymupdf.Page):
+    cb = page.cropbox
+    ctm, saved, path, clip, operands, events = IDENT, [], [], False, [], []
+    for kind, value, start, end in tokens(page.read_contents()):
+        if kind == "num":
+            operands.append(value)
+            continue
+        if kind != "op":
+            operands.append(None)
+            continue
+        args, operands = operands, []
+        if value == "BI":
+            return None
+        if value == "q":
+            saved.append(ctm)
+        elif value == "Q" and saved:
+            ctm = saved.pop()
+        elif value == "cm" and _floats(args, 6):
+            ctm = _mul(args[-6:], ctm)
+        elif value in ("m", "l") and _floats(args, 2):
+            path.append(_pt(ctm, *args[-2:]))
+        elif value == "c" and _floats(args, 6):
+            path += [_pt(ctm, *args[k:k + 2]) for k in (-6, -4, -2)]
+        elif value in ("v", "y") and _floats(args, 4):
+            path += [_pt(ctm, *args[k:k + 2]) for k in (-4, -2)]
+        elif value == "re" and _floats(args, 4):
+            x, y, w, h = args[-4:]
+            path += [_pt(ctm, px, py) for px, py in ((x, y), (x + w, y), (x + w, y + h), (x, y + h))]
+        elif value in ("W", "W*"):
+            clip = True
+        elif value == "n" or value in FILL_OPS | STROKE_OPS:
+            if value != "n" and path and not clip:
+                xs = [p[0] for p in path]
+                ys = [p[1] for p in path]
+                rect = (min(xs) - cb.x0, cb.y1 - max(ys), max(xs) - cb.x0, cb.y1 - min(ys))
+                events.append({"rect": rect, "start": start, "end": end, "op": value})
+            path, clip = [], False
+    return events
+
+
+STYLE_KEYS = ("dashes", "lineCap", "lineJoin", "stroke_opacity", "fill_opacity", "even_odd")
+
+
+def _style(fd: dict, sd: dict) -> dict:
+    style = {"fill": fd["fill"], "color": sd["color"], "width": sd["width"] or 1.0}
+    for key in STYLE_KEYS:
+        src = fd if key == "fill_opacity" or key == "even_odd" else sd
+        if src.get(key) is not None:
+            style[key] = src[key]
+    return style
+
+
+def _ops_ok(hits: list, fill: bool, stroke: bool) -> bool:
+    ops = [e["op"] for e in hits]
+    if len(ops) > 1 and any(op in ("B", "B*", "b", "b*") for op in ops):
+        return False
+    return sum(op in FILL_OPS for op in ops) == fill and sum(op in STROKE_OPS for op in ops) == stroke
+
+
+def _key(rect):
+    return (round(rect[0] / 4), round(rect[1] / 4))
+
+
+def _index(pairs):
+    out = {}
+    for rect, item in pairs:
+        out.setdefault(_key(rect), []).append((rect, item))
+    return out
+
+
+def _lookup(index, rect):
+    kx, ky = _key(rect)
+    return [item for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+            for r, item in index.get((kx + dx, ky + dy), [])
+            if all(abs(a - b) < SAME_PT for a, b in zip(r, rect))]
+
+
+def owners(page: pymupdf.Page) -> dict:
+    events = paint_events(page)
+    if events is None:
+        return {}
+    ev_index = _index([(e["rect"], e) for e in events])
+    drawn = drawings(page)
+    dr_index = _index([(tuple(d["rect"]), d) for d in drawn])
+    out = {}
+    for d in drawn:
+        rect = tuple(d["rect"])
+        group = _lookup(dr_index, rect)
+        hits = _lookup(ev_index, rect)
+        if len(group) == 1:
+            if _ops_ok(hits, d["fill"] is not None, d["color"] is not None):
+                out[d["seqno"]] = {"events": hits, "style": _style(d, d)}
+        elif len(group) == 2 and sorted(g["type"] for g in group) == ["f", "s"] and _ops_ok(hits, True, True):
+            fd = next(g for g in group if g["type"] == "f")
+            sd = next(g for g in group if g["type"] == "s")
+            out[fd["seqno"]] = {"events": hits, "style": _style(fd, sd)}
+            out[sd["seqno"]] = {"events": hits, "style": None}
+    return out
+
+
+def shapes_of(page: pymupdf.Page):
+    out, clipped, lock, own = [], False, locked(page), owners(page)
+    for d in drawings(page):
+        if d["seqno"] in own and own[d["seqno"]]["style"] is None:
+            continue
+        kind = base_kind(d)
+        if kind != "other" and (d["seqno"] in lock or d["seqno"] not in own):
+            kind, clipped = "other", True
+        item = {
+            "kind": kind,
+            "rect": [round(v, 2) for v in d["rect"]],
+            "width": round(d["width"] or 0, 2),
+            "color": list(d["color"]) if d["color"] else None,
+            "fill": list(d["fill"]) if d["fill"] else None,
+        }
+        if kind == "line":
+            a, b = d["items"][0][1], d["items"][0][2]
+            item["points"] = [[round(a.x, 2), round(a.y, 2)], [round(b.x, 2), round(b.y, 2)]]
+        out.append(item)
+    return out, clipped
+
+
+def find(page: pymupdf.Page, kind: str, rect):
+    lock, own = locked(page), owners(page)
+    for d in drawings(page):
+        if d["seqno"] in own and own[d["seqno"]]["style"] is None:
+            continue
+        if base_kind(d) == kind and all(abs(a - b) < SAME_PT for a, b in zip(d["rect"], rect)):
+            if d["seqno"] in lock or d["seqno"] not in own:
+                raise ValueError("shape_clipped")
+            return d, own[d["seqno"]]
+    raise ValueError("shape_not_found")
+
+
+def _rgb(value) -> bool:
+    return isinstance(value, list) and len(value) == 3 and all(0 <= c <= 1 for c in value)
+
+
+def _write(page: pymupdf.Page, data: bytes) -> None:
+    xrefs = page.get_contents()
+    page.parent.update_stream(xrefs[0], data)
+    for xref in xrefs[1:]:
+        page.parent.update_stream(xref, b"")
+
+
+def reshape(page: pymupdf.Page, kind: str, rect, dest, paint=None) -> None:
+    if kind not in ("line", "rect") or not rect or len(rect) != 4:
+        raise ValueError("shape_bad_request")
+    if paint is not None:
+        stroke, fill, width = paint
+        if kind == "line":
+            fill = None
+        if stroke is None and fill is None or stroke is not None and not _rgb(stroke):
+            raise ValueError("shape_bad_request")
+        if fill is not None and not _rgb(fill) or not 0.1 <= width <= 50:
+            raise ValueError("shape_bad_request")
+    src, own = find(page, kind, rect)
+    if kind == "line":
+        if not dest or len(dest) != 2:
+            raise ValueError("shape_bad_request")
+        (x0, y0), (x1, y1) = dest
+        if math.hypot(x1 - x0, y1 - y0) < MIN_PT:
+            raise ValueError("shape_too_small")
+    else:
+        if not dest or len(dest) != 4:
+            raise ValueError("shape_bad_request")
+        box = pymupdf.Rect(dest)
+        if box.width < MIN_PT or box.height < MIN_PT:
+            raise ValueError("shape_too_small")
+
+    style = dict(own["style"])
+    if paint is not None:
+        style.update(color=stroke, fill=fill, width=width)
+    if kind == "line":
+        style["closePath"] = False
+
+    data = page.read_contents()
+    for ev in sorted(own["events"], key=lambda e: e["start"], reverse=True):
+        data = data[:ev["start"]] + b"n" + data[ev["end"]:]
+    _write(page, data)
+    shape = page.new_shape()
+    if kind == "line":
+        shape.draw_line(pymupdf.Point(*dest[0]), pymupdf.Point(*dest[1]))
+    else:
+        shape.draw_rect(box)
+    shape.finish(**style)
+    shape.commit()
