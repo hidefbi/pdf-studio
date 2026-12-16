@@ -24,10 +24,10 @@ It started as a way to fix a few lines in a PDF without paying for a big suite. 
 
 **Lines and color bars**
 
-- Drag the handles to stretch a line or a filled box. It stays sharp.
-- Pick the stroke, fill, and width from the bar that shows up.
-- Everything else on the page stays put when you stretch.
-- Clipped, rotated, or blended graphics can't be changed.
+- Click a line or box, then drag its handles. Text on top stays put.
+- Arrow keys nudge it 1 pt. Hold Shift for 10.
+- Change the stroke, fill, and width from the bar that pops up.
+- Nothing else on the page moves when you stretch.
 
 **Pictures and marks**
 
@@ -138,6 +138,7 @@ Then run the tests.
 - A document can have up to 2000 pages. A single page can be drawn at about 50 million pixels at most, so a very large page needs a lower zoom for rendering, PNG export and OCR.
 - Undo keeps up to 30 steps and 512 MB of older copies per document. A very large file keeps fewer steps.
 - Changing or moving a line works on simple fonts and two-byte fonts with Identity-H or UTF-16 encoding. Text inside form objects, Type 3 fonts and other encodings can't be changed that way. The app refuses those edits and leaves the page as it was.
+- Lines and boxes that are clipped or blended can't be changed, and on a rotated page none of them can.
 - Redaction removes a drawing only when the area covers all of it. A drawing that crosses the edge of the area stays in the file and shows outside the area. If that matters, remove it with another tool first.
 - When a PDF is imported, its JavaScript and launch actions are removed. Links and attachments are kept. Files added before this change keep their scripts.
 
@@ -160,6 +161,7 @@ app/
   fonts.py          Uploaded fonts
   session.py        Browser heartbeat and auto-stop
   linetext.py       Finds and removes lines in page content
+  shapes.py         Finds and reshapes lines and color bars
   version.py        Version number
 static/             Browser front end (HTML, CSS, ES modules in static/js)
 static/locales/     English, Simplified Chinese, Japanese and Korean text

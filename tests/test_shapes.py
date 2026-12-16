@@ -254,3 +254,57 @@ def test_blend_mode_locks_drawing(server, tmp_path):
     doc = doc_id_of(server.base, path)
     body = shapes_of(server.base, doc)
     assert body["clipped"] is True and all(s["kind"] == "other" for s in body["shapes"])
+
+
+def white_pixels(page, clip):
+    pix = page.get_pixmap(clip=clip)
+    return sum(1 for i in range(0, len(pix.samples), pix.n) if pix.samples[i:i + 3] == b"\xff\xff\xff")
+
+
+def test_stretch_keeps_text_on_top_of_bar(server, tmp_path):
+    path = tmp_path / "bar.pdf"
+    doc_ = pymupdf.open()
+    page = doc_.new_page(width=300, height=200)
+    page.draw_rect(pymupdf.Rect(50, 30, 150, 70), color=None, fill=(0, 0, 1))
+    page.insert_text((60, 55), "HELLO", fontsize=14, color=(1, 1, 1))
+    doc_.save(path)
+    doc_.close()
+    doc = doc_id_of(server.base, path)
+    rect = next(s for s in shapes_of(server.base, doc)["shapes"] if s["kind"] == "rect")
+    status, _ = reshape(server.base, doc, {"kind": "rect", "rect": rect["rect"], "dest": [50, 30, 200, 70]})
+    assert status == 200
+    out = saved_pdf(server.base, doc)[0]
+    assert "HELLO" in out.get_text()
+    assert white_pixels(out, pymupdf.Rect(55, 40, 110, 60)) > 0
+
+
+def test_tiny_stretch_registers(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    line = next(s for s in shapes_of(server.base, doc)["shapes"] if s["kind"] == "line")
+    status, _ = reshape(server.base, doc, {
+        "kind": "line", "rect": line["rect"], "points": [[[50, 100], [250, 100.2]]],
+    })
+    assert status == 200
+    found = [d for d in drawings(server.base, doc) if d["type"] == "s" and d["items"][0][0] == "l"]
+    assert len(found) == 1 and abs((found[0]["rect"][3] - found[0]["rect"][1]) - 0.2) < 0.05
+
+
+def test_scaled_dashed_line_keeps_width_and_dashes(server, tmp_path):
+    path = tmp_path / "scaled.pdf"
+    doc_ = pymupdf.open()
+    page = doc_.new_page(width=300, height=200)
+    page.clean_contents()
+    xref = page.get_contents()[0]
+    doc_.update_stream(xref, b"q 0.5 0 0 0.5 0 0 cm 4 w [6 3] 0 d 0 0 1 RG 20 40 m 200 40 l S Q\n")
+    doc_.save(path)
+    doc_.close()
+    doc = doc_id_of(server.base, path)
+    line = next(s for s in shapes_of(server.base, doc)["shapes"] if s["kind"] == "line")
+    status, _ = reshape(server.base, doc, {
+        "kind": "line", "rect": line["rect"], "points": [[line["points"][0], [150.0, 180.0]]],
+    })
+    assert status == 200
+    found = [d for d in drawings(server.base, doc) if d["type"] == "s" and d["items"][0][0] == "l"]
+    assert len(found) == 1
+    assert abs(found[0]["width"] - 2) < 0.01 and found[0]["dashes"].startswith("[ 3 1.5 ]")
+    assert close(found[0]["rect"], (10, 180, 150, 180))

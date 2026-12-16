@@ -58,7 +58,7 @@ def test_stretch_line_and_rect_in_browser(ui_small, server, tmp_path):
     x0, y0, x1, y1 = lines[0]["rect"]
     assert x1 > 260 and y1 > 105 and abs(x0 - 50) < 1
 
-    rect = page.locator(".shape-box").nth(0)  # the stretched line is redrawn last
+    rect = page.locator(".shape-box").nth(1)
     rect.scroll_into_view_if_needed()
     page.wait_for_timeout(300)
     bb = rect.bounding_box()
@@ -137,7 +137,7 @@ def test_shape_bar_changes_color_width_and_fill(ui_small, server, tmp_path):
     assert close(lines[0]["color"], (0, 0, 1)) and abs(lines[0]["width"] - 3) < 0.01
     assert close(lines[0]["rect"], (50, 100, 250, 100))
 
-    select(0)
+    select(1)
     assert page.locator("#shape-fill-field").is_visible()
     page.locator("#shape-stroke-on").click()
     page.wait_for_timeout(1300)
@@ -147,4 +147,30 @@ def test_shape_bar_changes_color_width_and_fill(ui_small, server, tmp_path):
     assert len(fills) == 0
     strokes = [d for d in saved_pdf(server.base, doc)[0].get_drawings() if d["type"] == "s" and d["items"][0][0] == "re"]
     assert len(strokes) == 1 and strokes[0]["color"] is not None
+    assert not ui.errors
+
+
+def test_arrow_keys_nudge_rect_in_browser(ui_small, server, tmp_path):
+    ui = ui_small
+    page = ui.page
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    page.evaluate(f"() => window.pdfStudio.openDoc('{doc}')")
+    page.wait_for_selector("#stage:not([hidden])")
+    page.wait_for_timeout(900)
+
+    box = page.locator(".shape-box").nth(1)
+    box.scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    bb = box.bounding_box()
+    page.mouse.click(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2)
+    page.wait_for_timeout(300)
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Shift+ArrowDown")
+    page.wait_for_timeout(1300)
+
+    _, fills = shape_drawings(server.base, doc)
+    assert len(fills) == 1
+    x0, y0, x1, y1 = fills[0]["rect"]
+    assert abs(x0 - 52) < 0.1 and abs(y0 - 140) < 0.1 and abs(x1 - 152) < 0.1
     assert not ui.errors

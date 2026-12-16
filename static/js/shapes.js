@@ -4,11 +4,14 @@ import { applyOps } from "./tools.js";
 import { runAction } from "./files.js";
 import { placeBox } from "./editor.js";
 import { hideImageMenu, sameBox } from "./images.js";
-import { SELECT_SLOP, syncSelectionDom } from "./selection.js";
+import { syncSelectionDom } from "./selection.js";
 import { hideStyleBar } from "./stylebar.js";
 
 const HIT_PT = 4;
-const MIN_PT = 1;
+const MIN_PT = 0.05;
+const NUDGE_IDLE_MS = 200;
+const ARROW_DIRS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+let nudge = null;
 const RECT_HANDLES = [
   ["nw", 0, 0], ["n", 0.5, 0], ["ne", 1, 0], ["e", 1, 0.5],
   ["se", 1, 1], ["s", 0.5, 1], ["sw", 0, 1], ["w", 0, 0.5],
@@ -122,6 +125,7 @@ function geometryOf(shape) {
 }
 
 export function selectShape(shape) {
+  flushShapeNudge();
   state.selected = null;
   state.imageSel = null;
   state.shapeSel = { page: state.page, kind: shape.kind, rect: shape.rect, points: shape.points || null };
@@ -208,6 +212,7 @@ function clampGeometry(geo, page) {
 
 export function startShapeDrag(e, shape, handle) {
   if (e.button !== 0) return;
+  flushShapeNudge();
   e.preventDefault();
   e.stopPropagation();
   const s = scaleFactor();
@@ -229,8 +234,8 @@ export function startShapeDrag(e, shape, handle) {
   const onUp = () => {
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
-    ghost.remove();
-    if (geo && dist > SELECT_SLOP) runAction(() => reshapeShape(shape, geo));
+    if (geo && dist > 0) runAction(() => reshapeShape(shape, geo).finally(() => ghost.remove()));
+    else ghost.remove();
   };
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
@@ -247,4 +252,43 @@ export async function reshapeShape(shape, geo, paint = null) {
     ...(geo.points ? { points: [geo.points] } : { dest: geo.rect }),
     ...(paint ? { paint: true, stroke: paint.stroke, fill: paint.fill, width: paint.width } : {}),
   }]);
+}
+
+function ghostAt(rect) {
+  const el = document.createElement("div");
+  el.className = "tl-ghost";
+  placeBox(el, hitBox({ rect }));
+  $("#stage").append(el);
+  return el;
+}
+
+export function arrowShape(e) {
+  const dir = ARROW_DIRS[e.key];
+  const sel = state.shapeSel;
+  if (!dir || !sel || sel.page !== state.page || state.tool !== "select" || state.editor) return false;
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  e.preventDefault();
+  if (!nudge) nudge = { shape: { kind: sel.kind, rect: sel.rect, points: sel.points }, dx: 0, dy: 0, ghost: null, geo: null, timer: 0 };
+  const step = e.shiftKey ? 10 : 1;
+  nudge.dx += dir[0] * step;
+  nudge.dy += dir[1] * step;
+  const geo = clampGeometry(nextGeometry(nudge.shape, "move", nudge.dx, nudge.dy), state.info.pages[state.page]);
+  if (nudge.ghost) placeBox(nudge.ghost, hitBox({ rect: geo.rect }));
+  else nudge.ghost = ghostAt(geo.rect);
+  nudge.geo = geo;
+  clearTimeout(nudge.timer);
+  nudge.timer = setTimeout(flushShapeNudge, NUDGE_IDLE_MS);
+  return true;
+}
+
+export function flushShapeNudge() {
+  if (!nudge) return;
+  const { shape, geo, ghost, timer } = nudge;
+  nudge = null;
+  clearTimeout(timer);
+  if (!geo || geo.rect.every((v, i) => Math.abs(v - shape.rect[i]) < 0.001)) {
+    ghost?.remove();
+    return;
+  }
+  runAction(() => reshapeShape(shape, geo).finally(() => ghost.remove()));
 }

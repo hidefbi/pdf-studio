@@ -3,15 +3,19 @@ import re
 
 import pymupdf
 
-MIN_PT = 1.0
+MIN_PT = 0.05
 SAME_PT = 0.5
 COVER_PT = 2.0
 FILL_OPS = {"f", "F", "f*", "B", "B*", "b", "b*"}
 STROKE_OPS = {"S", "s", "B", "B*", "b", "b*"}
+PATH_OPS = {"m", "l", "c", "v", "y", "re"}
 SPACE = b" \t\r\n\f\x00"
 DELIM = b"()<>[]{}/%"
 IDENT = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 NUM = re.compile(rb"[-+]?(?:\d+\.?\d*|\.\d+)$")
+NUMS = re.compile(r"-?\d*\.?\d+")
+WORD = re.compile(rb"[^ \t\r\n\f\x00()<>\[\]{}/%]*")
+STR = re.compile(rb"\((?:[^\\()]|\\.)*\)")
 
 
 def drawings(page: pymupdf.Page):
@@ -75,6 +79,10 @@ def tokens(data: bytes):
         elif c == b"%":
             while i < n and data[i:i + 1] not in (b"\r", b"\n"):
                 i += 1
+        elif c == b"(" and STR.match(data, i) and b"(" not in STR.match(data, i).group()[1:-1]:
+            j = STR.match(data, i).end()
+            yield "other", None, i, j
+            i = j
         elif c == b"(":
             depth, j = 0, i
             while j < n:
@@ -103,17 +111,11 @@ def tokens(data: bytes):
             yield "delim", None, i, i + 1
             i += 1
         elif c == b"/":
-            j = i + 1
-            while j < n and data[j:j + 1] not in SPACE + DELIM:
-                j += 1
+            j = WORD.match(data, i + 1).end()
             yield "other", None, i, j
             i = j
         else:
-            j = i
-            while j < n and data[j:j + 1] not in SPACE + DELIM:
-                j += 1
-            if j == i:
-                j += 1
+            j = WORD.match(data, i).end() or i + 1
             word = data[i:j]
             if NUM.match(word):
                 yield "num", float(word), i, j
@@ -141,16 +143,20 @@ def _floats(args, k):
 def paint_events(page: pymupdf.Page):
     cb = page.cropbox
     ctm, saved, path, clip, operands, events = IDENT, [], [], False, [], []
+    first = path_start = None
     for kind, value, start, end in tokens(page.read_contents()):
-        if kind == "num":
-            operands.append(value)
-            continue
         if kind != "op":
-            operands.append(None)
+            if not operands:
+                first = start
+            operands.append(value if kind == "num" else None)
             continue
         args, operands = operands, []
+        arg_start = first if args else start
+        first = None
         if value == "BI":
             return None
+        if value in PATH_OPS and not path:
+            path_start = arg_start
         if value == "q":
             saved.append(ctm)
         elif value == "Q" and saved:
@@ -173,7 +179,7 @@ def paint_events(page: pymupdf.Page):
                 xs = [p[0] for p in path]
                 ys = [p[1] for p in path]
                 rect = (min(xs) - cb.x0, cb.y1 - max(ys), max(xs) - cb.x0, cb.y1 - min(ys))
-                events.append({"rect": rect, "start": start, "end": end, "op": value})
+                events.append({"rect": rect, "start": path_start, "end": end, "op": value, "ctm": ctm})
             path, clip = [], False
     return events
 
@@ -230,7 +236,8 @@ def owners(page: pymupdf.Page) -> dict:
         if len(group) == 1:
             if _ops_ok(hits, d["fill"] is not None, d["color"] is not None):
                 out[d["seqno"]] = {"events": hits, "style": _style(d, d)}
-        elif len(group) == 2 and sorted(g["type"] for g in group) == ["f", "s"] and _ops_ok(hits, True, True):
+        elif len(group) == 2 and sorted(g["type"] for g in group) == ["f", "s"] and _ops_ok(hits, True, True) \
+                and hits[0]["ctm"] == hits[1]["ctm"]:
             fd = next(g for g in group if g["type"] == "f")
             sd = next(g for g in group if g["type"] == "s")
             out[fd["seqno"]] = {"events": hits, "style": _style(fd, sd)}
@@ -283,6 +290,60 @@ def _write(page: pymupdf.Page, data: bytes) -> None:
         page.parent.update_stream(xref, b"")
 
 
+def _scale(ctm):
+    a, b, c, d = ctm[:4]
+    if abs(a * a + b * b - c * c - d * d) > 1e-6 or abs(a * c + b * d) > 1e-6:
+        raise ValueError("shape_clipped")
+    return math.sqrt(a * a + b * b)
+
+
+def _inv(m):
+    a, b, c, d, e, f = m
+    det = a * d - b * c
+    return (d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det)
+
+
+def _to_user(ctm, pts, cb):
+    inv = _inv(ctm)
+    return [_pt(inv, x + cb.x0, cb.y1 - y) for x, y in pts]
+
+
+def _emit(kind, pts, style, scale, axis):
+    out = ["q"]
+    fill, color = style["fill"], style["color"]
+    if fill is not None:
+        out.append("%.4f %.4f %.4f rg" % tuple(fill))
+    if color is not None:
+        out.append("%.4f %.4f %.4f RG" % tuple(color))
+        out.append("%.4f w" % (style["width"] / scale))
+        dash = style.get("dashes")
+        if dash:
+            nums = [float(v) / scale for v in NUMS.findall(dash)]
+            if nums:
+                out.append("[%s] %.4f d" % (" ".join("%.4f" % v for v in nums[:-1]), nums[-1]))
+        cap = style.get("lineCap")
+        if cap:
+            out.append("%d J" % cap[0])
+        join = style.get("lineJoin")
+        if join is not None:
+            out.append("%d j" % join)
+    if kind == "line":
+        (x0, y0), (x1, y1) = pts
+        out.append("%.4f %.4f m %.4f %.4f l" % (x0, y0, x1, y1))
+    elif axis:
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        out.append("%.4f %.4f %.4f %.4f re" % (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)))
+    else:
+        out.append("%.4f %.4f m %.4f %.4f l %.4f %.4f l %.4f %.4f l h" % tuple(v for p in pts for v in p))
+    op = "B" if fill is not None and color is not None else "f" if fill is not None else "S"
+    if style.get("even_odd") and fill is not None:
+        op += "*"
+    out.append(op)
+    out.append("Q")
+    return (" ".join(out) + "\n").encode()
+
+
 def reshape(page: pymupdf.Page, kind: str, rect, dest, paint=None) -> None:
     if kind not in ("line", "rect") or not rect or len(rect) != 4:
         raise ValueError("shape_bad_request")
@@ -301,27 +362,30 @@ def reshape(page: pymupdf.Page, kind: str, rect, dest, paint=None) -> None:
         (x0, y0), (x1, y1) = dest
         if math.hypot(x1 - x0, y1 - y0) < MIN_PT:
             raise ValueError("shape_too_small")
+        pts = dest
     else:
         if not dest or len(dest) != 4:
             raise ValueError("shape_bad_request")
-        box = pymupdf.Rect(dest)
-        if box.width < MIN_PT or box.height < MIN_PT:
+        x0, y0, x1, y1 = dest
+        if abs(x1 - x0) < MIN_PT or abs(y1 - y0) < MIN_PT:
             raise ValueError("shape_too_small")
+        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
     style = dict(own["style"])
+    for key in ("stroke_opacity", "fill_opacity"):
+        if style.get(key) is not None and style[key] < 0.999:
+            raise ValueError("shape_clipped")
     if paint is not None:
         style.update(color=stroke, fill=fill, width=width)
-    if kind == "line":
-        style["closePath"] = False
+
+    ctm = own["events"][0]["ctm"]
+    scale = _scale(ctm)
+    axis = abs(ctm[1]) < 1e-9 and abs(ctm[2]) < 1e-9
+    body = _emit(kind, _to_user(ctm, pts, page.cropbox), style, scale, axis)
 
     data = page.read_contents()
-    for ev in sorted(own["events"], key=lambda e: e["start"], reverse=True):
-        data = data[:ev["start"]] + b"n" + data[ev["end"]:]
+    evs = sorted(own["events"], key=lambda e: e["start"], reverse=True)
+    for i, ev in enumerate(evs):
+        piece = body if i == len(evs) - 1 else b""
+        data = data[:ev["start"]] + piece + data[ev["end"]:]
     _write(page, data)
-    shape = page.new_shape()
-    if kind == "line":
-        shape.draw_line(pymupdf.Point(*dest[0]), pymupdf.Point(*dest[1]))
-    else:
-        shape.draw_rect(box)
-    shape.finish(**style)
-    shape.commit()

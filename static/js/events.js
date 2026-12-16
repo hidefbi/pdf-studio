@@ -6,7 +6,7 @@ import { closeFontDialog, deleteFont, openFontDialog, renderFontSelect, uploadFo
 import { runSearch } from "./search.js";
 import { arrowNudge, bindSelectionKeys, flushNudge } from "./selection.js";
 import { applyStyle, bindStyleBar } from "./stylebar.js";
-import { bindShapeBar } from "./shapes.js";
+import { arrowShape, bindShapeBar } from "./shapes.js";
 import { applyOps, bindCanvas, queueWrite, recognizePage, setTool } from "./tools.js";
 import { openDoc, renderAll, renderPage } from "./view.js";
 
@@ -174,7 +174,7 @@ export function bindEvents() {
 
   document.addEventListener("keydown", (e) => {
     if (e.target.matches("input, select, textarea") || e.target.isContentEditable) return;
-    if (arrowNudge(e)) return;
+    if (arrowNudge(e) || arrowShape(e)) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
       e.preventDefault();
       $(e.shiftKey ? "#redo" : "#undo").click();
