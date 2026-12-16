@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from .config import MARKUP_TYPES
 from .linetext import remove_line, remove_lines
-from .shapes import reshape
+from .shapes import delete_shape, reshape
 from .text import (
     CJK,
     _base_key,
@@ -432,6 +432,10 @@ def _apply_op(doc: pymupdf.Document, op: Op) -> Optional[str]:
         dest = op.points[0] if op.kind == "line" and op.points else op.dest
         paint = (op.stroke, op.fill, op.width) if op.paint else None
         reshape(page, op.kind, op.rect, dest, paint)
+        return None
+
+    if op.type == "delete_shape":
+        delete_shape(page, op.kind, op.rect)
         return None
 
     if op.type == "image":

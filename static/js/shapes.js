@@ -4,7 +4,7 @@ import { applyOps } from "./tools.js";
 import { runAction } from "./files.js";
 import { placeBox } from "./editor.js";
 import { hideImageMenu, sameBox } from "./images.js";
-import { syncSelectionDom } from "./selection.js";
+import { clearSelection, syncSelectionDom } from "./selection.js";
 import { hideStyleBar } from "./stylebar.js";
 
 const HIT_PT = 4;
@@ -103,6 +103,7 @@ export function syncShapeBar() {
 }
 
 export function bindShapeBar() {
+  bindShapeMenu();
   const apply = () => {
     const shape = currentShape();
     if (!shape) return;
@@ -141,6 +142,13 @@ export function bindShapeBox(box, shape) {
     hideImageMenu();
     selectShape(shape);
     startShapeDrag(e, shape, "move");
+  });
+  box.addEventListener("contextmenu", (e) => {
+    if (state.tool !== "select") return;
+    e.preventDefault();
+    hideImageMenu();
+    selectShape(shape);
+    showShapeMenu(e.clientX, e.clientY);
   });
 }
 
@@ -291,4 +299,45 @@ export function flushShapeNudge() {
     return;
   }
   runAction(() => reshapeShape(shape, geo).finally(() => ghost.remove()));
+}
+
+export function cancelShapeNudge() {
+  if (!nudge) return;
+  nudge.ghost?.remove();
+  clearTimeout(nudge.timer);
+  nudge = null;
+}
+
+export function deleteShape() {
+  const sel = state.shapeSel;
+  hideShapeMenu();
+  cancelShapeNudge();
+  if (!sel || sel.page !== state.page) return;
+  clearSelection();
+  runAction(() => applyOps([{ type: "delete_shape", page: state.page, kind: sel.kind, rect: sel.rect }]));
+}
+
+export function showShapeMenu(x, y) {
+  const menu = $("#shape-menu");
+  menu.hidden = false;
+  const w = menu.offsetWidth;
+  const h = menu.offsetHeight;
+  menu.style.left = `${Math.min(x, window.innerWidth - w - 6)}px`;
+  menu.style.top = `${Math.min(y, window.innerHeight - h - 6)}px`;
+}
+
+export function hideShapeMenu() {
+  $("#shape-menu").hidden = true;
+}
+
+function bindShapeMenu() {
+  const menu = $("#shape-menu");
+  menu.addEventListener("mousedown", (e) => e.preventDefault());
+  menu.addEventListener("click", (e) => {
+    if (e.target.closest("button[data-shape]")) deleteShape();
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (!menu.contains(e.target)) hideShapeMenu();
+  });
+  window.addEventListener("scroll", hideShapeMenu, true);
 }

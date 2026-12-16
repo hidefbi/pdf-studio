@@ -116,6 +116,7 @@
   "style_row_baseline": "ベースライン揃え（最も左に合わせる）",
   "style_edit_selection": "選択した行を編集",
   "edit_lines_mismatch": "選択数と同じ {n} 行にしてください",
+  "shape_delete": "図形を削除",
   "shape_clipped": "このページには変更できない図形があります。",
   "shape_stroke": "線",
   "shape_fill": "塗り",

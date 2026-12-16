@@ -116,6 +116,7 @@
   "style_row_baseline": "Align baselines (to leftmost)",
   "style_edit_selection": "Edit selected lines",
   "edit_lines_mismatch": "Need {n} lines to match the selection",
+  "shape_delete": "Delete shape",
   "shape_clipped": "Some graphics on this page can't be changed.",
   "shape_stroke": "Stroke",
   "shape_fill": "Fill",

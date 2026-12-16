@@ -344,6 +344,16 @@ def _emit(kind, pts, style, scale, axis):
     return (" ".join(out) + "\n").encode()
 
 
+def delete_shape(page: pymupdf.Page, kind: str, rect) -> None:
+    if kind not in ("line", "rect") or not rect or len(rect) != 4:
+        raise ValueError("shape_bad_request")
+    _, own = find(page, kind, rect)
+    data = page.read_contents()
+    for ev in sorted(own["events"], key=lambda e: e["start"], reverse=True):
+        data = data[:ev["start"]] + data[ev["end"]:]
+    _write(page, data)
+
+
 def reshape(page: pymupdf.Page, kind: str, rect, dest, paint=None) -> None:
     if kind not in ("line", "rect") or not rect or len(rect) != 4:
         raise ValueError("shape_bad_request")

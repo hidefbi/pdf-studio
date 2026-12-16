@@ -174,3 +174,34 @@ def test_arrow_keys_nudge_rect_in_browser(ui_small, server, tmp_path):
     x0, y0, x1, y1 = fills[0]["rect"]
     assert abs(x0 - 52) < 0.1 and abs(y0 - 140) < 0.1 and abs(x1 - 152) < 0.1
     assert not ui.errors
+
+
+def test_delete_key_and_menu_remove_rect_in_browser(ui_small, server, tmp_path):
+    ui = ui_small
+    page = ui.page
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    page.evaluate(f"() => window.pdfStudio.openDoc('{doc}')")
+    page.wait_for_selector("#stage:not([hidden])")
+    page.wait_for_timeout(900)
+
+    box = page.locator(".shape-box").nth(1)
+    box.scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    bb = box.bounding_box()
+    page.mouse.click(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2)
+    page.wait_for_timeout(300)
+    page.keyboard.press("Delete")
+    page.wait_for_timeout(1000)
+
+    lines, fills = shape_drawings(server.base, doc)
+    assert fills == [] and len(lines) == 1
+
+    page.locator(".shape-box").nth(0).click(button="right")
+    page.wait_for_timeout(300)
+    assert page.locator("#shape-menu").is_visible()
+    page.locator("#shape-menu button[data-shape=delete]").click()
+    page.wait_for_timeout(1000)
+
+    lines, fills = shape_drawings(server.base, doc)
+    assert lines == [] and fills == []
+    assert not ui.errors

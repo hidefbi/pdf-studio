@@ -308,3 +308,21 @@ def test_scaled_dashed_line_keeps_width_and_dashes(server, tmp_path):
     assert len(found) == 1
     assert abs(found[0]["width"] - 2) < 0.01 and found[0]["dashes"].startswith("[ 3 1.5 ]")
     assert close(found[0]["rect"], (10, 180, 150, 180))
+
+
+def test_delete_rect_and_line_keeps_text(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    shapes = shapes_of(server.base, doc)["shapes"]
+    rect = next(s for s in shapes if s["kind"] == "rect")
+    status, _ = call(server.base, "POST", f"/api/docs/{doc}/ops", {
+        "ops": [{"type": "delete_shape", "page": 0, "kind": "rect", "rect": rect["rect"]}],
+    })
+    assert status == 200
+    assert not any(close(d["rect"], (50, 130, 150, 170)) for d in drawings(server.base, doc))
+    line = next(s for s in shapes_of(server.base, doc)["shapes"] if s["kind"] == "line")
+    status, _ = call(server.base, "POST", f"/api/docs/{doc}/ops", {
+        "ops": [{"type": "delete_shape", "page": 0, "kind": "line", "rect": line["rect"]}],
+    })
+    assert status == 200
+    assert not any(d["type"] == "s" and d["items"][0][0] == "l" for d in drawings(server.base, doc))
+    assert "Keep" in word_text(saved_pdf(server.base, doc))

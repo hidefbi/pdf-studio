@@ -3,7 +3,7 @@ import { $, api, getJson, hexToRgb, showError, state } from "./core.js";
 import { openLineEditor, placeBox } from "./editor.js";
 import { runAction } from "./files.js";
 import { bindImageBox, bindPictureMenu, ensureImages, hideImageMenu, imageOfBox, isImageSelected, pictureAction, pictureUnderPoint, restoreImageSelection, selectImage, showImageMenu, syncImageHandles } from "./images.js";
-import { bindShapeBox, ensureShapes, hitBox, isSelectable, isShapeSelected, restoreShapeSelection, shapeOfBox, syncShapeBar, syncShapeHandles } from "./shapes.js";
+import { bindShapeBox, deleteShape, ensureShapes, hideShapeMenu, hitBox, isSelectable, isShapeSelected, restoreShapeSelection, shapeOfBox, syncShapeBar, syncShapeHandles } from "./shapes.js";
 import { hideStyleBar, showStyleBar } from "./stylebar.js";
 import { applyOps, queueWrite, sendOps, writesBusy } from "./tools.js";
 import { scaleFactor } from "./view.js";
@@ -584,10 +584,19 @@ export function bindSelectionKeys() {
       pictureAction("delete");
       return;
     }
+    if ((e.key === "Delete" || e.key === "Backspace") && state.shapeSel && !state.editor && !typing && state.tool === "select") {
+      e.preventDefault();
+      deleteShape();
+      return;
+    }
     if ((e.key === "Delete" || e.key === "Backspace") && selectedItems().length && !state.editor && !typing
       && (state.tool === "select" || state.tool === "replace")) {
       e.preventDefault();
       deleteSelection();
+      return;
+    }
+    if (e.key === "Escape" && !$("#shape-menu").hidden) {
+      hideShapeMenu();
       return;
     }
     if (e.key === "Escape" && !$("#text-menu").hidden) {

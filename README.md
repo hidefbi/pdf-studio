@@ -28,6 +28,7 @@ It started as a way to fix a few lines in a PDF without paying for a big suite. 
 - Arrow keys nudge it 1 pt. Hold Shift for 10.
 - Change the stroke, fill, and width from the bar that pops up.
 - Nothing else on the page moves when you stretch.
+- Right-click a line or box, or select it and press Delete, to remove it.
 
 **Pictures and marks**
 
