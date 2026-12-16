@@ -1,3 +1,4 @@
+# Copyright (C) 2026 hidefbi
 from __future__ import annotations
 
 import pymupdf
@@ -205,3 +206,61 @@ def test_delete_key_and_menu_remove_rect_in_browser(ui_small, server, tmp_path):
     lines, fills = shape_drawings(server.base, doc)
     assert lines == [] and fills == []
     assert not ui.errors
+
+
+def test_copy_rect_and_paste_from_empty_area_in_browser(ui_small, server, tmp_path):
+    ui = ui_small
+    page = ui.page
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    page.evaluate(f"() => window.pdfStudio.openDoc('{doc}')")
+    page.wait_for_selector("#stage:not([hidden])")
+    page.wait_for_timeout(900)
+
+    rect = page.locator(".shape-box").nth(1)
+    rect.scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    bb = rect.bounding_box()
+    page.mouse.click(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2)
+    page.wait_for_timeout(300)
+    page.keyboard.press("Control+c")
+    page.wait_for_timeout(300)
+
+    stage = page.locator("#stage").bounding_box()
+    page.mouse.click(stage["x"] + 4, stage["y"] + 4, button="right")
+    page.wait_for_timeout(300)
+    page.locator("#ctx-menu [data-group=paste]").wait_for(state="visible")
+    page.locator("#ctx-menu button[data-paste]").click()
+    page.wait_for_timeout(1300)
+
+    _, fills = shape_drawings(server.base, doc)
+    assert len(fills) == 2
+
+
+def test_layer_menu_brings_rect_to_front_in_browser(ui_small, server, tmp_path):
+    ui = ui_small
+    page = ui.page
+    path = tmp_path / "stack.pdf"
+    stack = pymupdf.open()
+    sheet = stack.new_page(width=400, height=300)
+    for color, box in (((0, 1, 0), (50, 130, 150, 170)), ((0, 0, 1), (60, 140, 160, 180)), ((1, 1, 0), (70, 150, 170, 190))):
+        sheet.draw_rect(pymupdf.Rect(*box), color=None, fill=color)
+    stack.save(path)
+    stack.close()
+    doc = doc_id_of(server.base, path)
+    page.evaluate(f"() => window.pdfStudio.openDoc('{doc}')")
+    page.wait_for_selector("#stage:not([hidden])")
+    page.wait_for_timeout(900)
+
+    green = page.locator(".shape-box").nth(0)
+    green.scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    bb = green.bounding_box()
+    page.mouse.click(bb["x"] + 4, bb["y"] + 4, button="right")
+    page.wait_for_timeout(300)
+    page.locator("#ctx-menu [data-group=shape]").wait_for(state="visible")
+    page.locator("#ctx-menu button[data-shape=top]").click()
+    page.wait_for_timeout(1300)
+
+    found = saved_pdf(server.base, doc)[0].get_drawings()
+    fills = [tuple(d["fill"]) for d in found if d["fill"] is not None]
+    assert fills[-1] == (0, 1, 0)

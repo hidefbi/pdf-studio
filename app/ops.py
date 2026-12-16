@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from .config import MARKUP_TYPES
 from .linetext import remove_line, remove_lines
-from .shapes import delete_shape, reshape
+from .shapes import add_shape, delete_shape, layer_shape, reshape
 from .text import (
     CJK,
     _base_key,
@@ -281,7 +281,7 @@ def _apply_op(doc: pymupdf.Document, op: Op) -> Optional[str]:
         page.set_rotation((page.rotation + (op.angle or 90)) % 360)
         return None
 
-    if op.rect is None and op.type != "ink":
+    if op.rect is None and op.type not in ("ink", "add_shape"):
         raise ValueError("operation needs a rect")
 
     if op.type == "ocr_text":
@@ -436,6 +436,21 @@ def _apply_op(doc: pymupdf.Document, op: Op) -> Optional[str]:
 
     if op.type == "delete_shape":
         delete_shape(page, op.kind, op.rect)
+        return None
+
+    if op.type == "add_shape":
+        dest = op.points[0] if op.kind == "line" and op.points else op.dest
+        add_shape(page, op.kind, dest, op.stroke, op.fill, op.width)
+        return None
+
+    if op.type == "set_shape_layer":
+        layer_shape(page, op.kind, op.rect, op.z)
+        return None
+
+    if op.type == "paste_picture":
+        if not op.xref or not op.rect or len(op.rect) != 4 or not doc.xref_is_image(op.xref):
+            raise ValueError("picture is gone")
+        page.insert_image(pymupdf.Rect(op.rect), xref=op.xref)
         return None
 
     if op.type == "image":

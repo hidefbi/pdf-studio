@@ -1,3 +1,4 @@
+# Copyright (C) 2026 hidefbi
 from __future__ import annotations
 
 import pymupdf
@@ -325,4 +326,103 @@ def test_delete_rect_and_line_keeps_text(server, tmp_path):
     })
     assert status == 200
     assert not any(d["type"] == "s" and d["items"][0][0] == "l" for d in drawings(server.base, doc))
+    assert "Keep" in word_text(saved_pdf(server.base, doc))
+
+
+def test_add_shape_draws_rect_and_line(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    status, body = call(server.base, "POST", f"/api/docs/{doc}/ops", {"ops": [
+        {"type": "add_shape", "page": 0, "kind": "rect", "dest": [60, 200, 160, 240],
+         "stroke": [0, 0, 1], "fill": [1, 1, 0], "width": 1},
+        {"type": "add_shape", "page": 0, "kind": "line", "points": [[[50, 260], [200, 260]]],
+         "stroke": [0, 0, 0], "fill": None, "width": 3},
+    ]})
+    assert status == 200, body
+    found = drawings(server.base, doc)
+    assert any(d["fill"] is not None and close(d["fill"], (1, 1, 0)) and close(d["rect"], (60, 200, 160, 240))
+               for d in found)
+    line = [d for d in found if d["type"] == "s" and close(d["rect"], (50, 260, 200, 260))]
+    assert line and abs(line[0]["width"] - 3) < 0.01
+
+
+def test_crop_returns_png(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    status, png = call(server.base, "GET", f"/api/docs/{doc}/pages/0/crop?x0=40&y0=120&x1=160&y1=180")
+    assert status == 200
+    assert isinstance(png, bytes) and png[:4] == b"\x89PNG"
+    status, _ = call(server.base, "GET", f"/api/docs/{doc}/pages/0/crop?x0=900&y0=900&x1=950&y1=950")
+    assert status == 400
+
+
+def test_paste_picture_adds_image_again(server, tmp_path):
+    src = pymupdf.open()
+    page = src.new_page(width=300, height=300)
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 8, 8), False)
+    pix.set_rect(pix.irect, (255, 0, 0))
+    page.insert_image(pymupdf.Rect(20, 20, 120, 120), pixmap=pix)
+    path = tmp_path / "pic.pdf"
+    src.save(path)
+    src.close()
+    doc = doc_id_of(server.base, path)
+    xref = saved_pdf(server.base, doc)[0].get_images()[0][0]
+    status, _ = call(server.base, "POST", f"/api/docs/{doc}/ops", {"ops": [
+        {"type": "paste_picture", "page": 0, "xref": xref, "rect": [150, 150, 250, 250]},
+    ]})
+    assert status == 200
+    assert len(saved_pdf(server.base, doc)[0].get_images()) == 2
+
+
+GREEN, BLUE, YELLOW = (0, 1, 0), (0, 0, 1), (1, 1, 0)
+NAMES = {GREEN: "green", BLUE: "blue", YELLOW: "yellow"}
+STACK = {"green": (50, 130, 150, 170), "blue": (60, 140, 160, 180), "yellow": (70, 150, 170, 190)}
+
+
+def make_stack(path):
+    doc = pymupdf.open()
+    page = doc.new_page(width=400, height=300)
+    page.insert_text((60, 220), "Keep me", fontsize=14)
+    for color, box in ((GREEN, STACK["green"]), (BLUE, STACK["blue"]), (YELLOW, STACK["yellow"])):
+        page.draw_rect(pymupdf.Rect(*box), color=None, fill=color)
+    doc.save(path)
+    doc.close()
+    return path
+
+
+def fill_order(base, doc):
+    found = saved_pdf(base, doc)[0].get_drawings()
+    return [NAMES[tuple(d["fill"])] for d in found if d["fill"] is not None and tuple(d["fill"]) in NAMES]
+
+
+def layer(base, doc, name, z):
+    return call(base, "POST", f"/api/docs/{doc}/ops", {"ops": [
+        {"type": "set_shape_layer", "page": 0, "kind": "rect", "rect": list(STACK[name]), "z": z},
+    ]})
+
+
+def test_layer_top_and_bottom(server, tmp_path):
+    doc = doc_id_of(server.base, make_stack(tmp_path / "stack.pdf"))
+    assert fill_order(server.base, doc) == ["green", "blue", "yellow"]
+    assert layer(server.base, doc, "green", "top")[0] == 200
+    assert fill_order(server.base, doc) == ["blue", "yellow", "green"]
+    assert layer(server.base, doc, "yellow", "bottom")[0] == 200
+    assert fill_order(server.base, doc) == ["yellow", "blue", "green"]
+    assert "Keep" in word_text(saved_pdf(server.base, doc))
+
+
+def test_layer_up_and_down_one_step(server, tmp_path):
+    doc = doc_id_of(server.base, make_stack(tmp_path / "stack.pdf"))
+    assert layer(server.base, doc, "green", "up")[0] == 200
+    assert fill_order(server.base, doc) == ["blue", "green", "yellow"]
+    assert layer(server.base, doc, "yellow", "down")[0] == 200
+    assert fill_order(server.base, doc) == ["blue", "yellow", "green"]
+    assert layer(server.base, doc, "green", "up")[0] == 200
+    assert fill_order(server.base, doc) == ["blue", "yellow", "green"]
+
+
+def test_layer_keeps_text_and_color(server, tmp_path):
+    doc = doc_id_of(server.base, make_stack(tmp_path / "stack.pdf"))
+    assert layer(server.base, doc, "blue", "top")[0] == 200
+    found = [d for d in saved_pdf(server.base, doc)[0].get_drawings() if d["fill"] is not None]
+    blue = next(d for d in found if tuple(d["fill"]) == BLUE)
+    assert close(blue["rect"], STACK["blue"]) and len(found) == 3
     assert "Keep" in word_text(saved_pdf(server.base, doc))

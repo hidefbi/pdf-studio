@@ -29,6 +29,8 @@ It started as a way to fix a few lines in a PDF without paying for a big suite. 
 - Change the stroke, fill, and width from the bar that pops up.
 - Nothing else on the page moves when you stretch.
 - Right-click a line or box, or select it and press Delete, to remove it.
+- Right-click a line or box to bring it forward or send it back. Pictures and text keep their own layers.
+- Copy and paste lines, boxes, and pictures with Ctrl+C and Ctrl+V. Right-click empty space to paste. Copies also go to the system clipboard as PNG.
 
 **Pictures and marks**
 

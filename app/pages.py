@@ -101,6 +101,24 @@ def page_images(doc_id: str, index: int):
     return {"images": images}
 
 
+@router.get("/api/docs/{doc_id}/pages/{index}/crop")
+def crop_page(doc_id: str, index: int, x0: float, y0: float, x1: float, y1: float,
+              scale: float = Query(2.0, ge=0.5, le=MAX_RENDER_SCALE)):
+    path = _doc_dir(doc_id)
+    doc = pymupdf.open(path / "current.pdf")
+    try:
+        _check_index(doc, index)
+        page = doc[index]
+        clip = pymupdf.Rect(x0, y0, x1, y1) & page.rect
+        if clip.is_empty:
+            raise HTTPException(status_code=400, detail="nothing to copy")
+        _check_pixels(page, scale)
+        data = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=clip, alpha=True).tobytes("png")
+    finally:
+        doc.close()
+    return Response(data, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
 @router.get("/api/docs/{doc_id}/pages/{index}/shapes")
 def page_shapes(doc_id: str, index: int):
     path = _doc_dir(doc_id)

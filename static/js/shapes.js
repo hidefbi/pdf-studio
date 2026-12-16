@@ -68,7 +68,7 @@ export function restoreShapeSelection(shapes) {
   syncSelectionDom();
 }
 
-function currentShape() {
+export function currentShape() {
   return state.shapeSel ? state.shapeCache.shapes.find((s) => isShapeSelected(s)) || null : null;
 }
 
@@ -318,8 +318,19 @@ export function deleteShape() {
   runAction(() => applyOps([{ type: "delete_shape", page: state.page, kind: sel.kind, rect: sel.rect }]));
 }
 
+function layerShape(z) {
+  const sel = state.shapeSel;
+  hideMenu();
+  cancelShapeNudge();
+  if (!sel || sel.page !== state.page) return;
+  runAction(() => applyOps([{ type: "set_shape_layer", page: state.page, kind: sel.kind, rect: sel.rect, z }]));
+}
+
 function bindShapeMenu() {
   $("#ctx-menu").addEventListener("click", (e) => {
-    if (e.target.closest("button[data-shape]")) deleteShape();
+    const btn = e.target.closest("button[data-shape]");
+    if (!btn) return;
+    if (btn.dataset.shape === "delete") deleteShape();
+    else layerShape(btn.dataset.shape);
   });
 }

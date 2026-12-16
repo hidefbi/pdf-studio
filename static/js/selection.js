@@ -1,4 +1,4 @@
-import { copySelection, onPasteEvent } from "./clipboard.js";
+import { bindClipMenu, copyAny, onPasteEvent } from "./clipboard.js";
 import { $, api, getJson, hexToRgb, showError, state } from "./core.js";
 import { openLineEditor, placeBox } from "./editor.js";
 import { runAction } from "./files.js";
@@ -556,6 +556,7 @@ export function bindSelectionKeys() {
   bindMenu();
   bindPictureMenu();
   bindTextMenu();
+  bindClipMenu();
   document.addEventListener("paste", onPasteEvent);
   document.addEventListener("pointermove", (e) => { state.pointer = [e.clientX, e.clientY]; });
   document.addEventListener("keydown", (e) => {
@@ -594,9 +595,9 @@ export function bindSelectionKeys() {
     }
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !state.editor && !editable && state.info) {
       const key = e.key.toLowerCase();
-      if ((key === "c" || key === "x") && selectedItems().length) {
+      if ((key === "c" || key === "x") && (selectedItems().length || state.imageSel || state.shapeSel)) {
         e.preventDefault();
-        copySelection(key === "x");
+        copyAny(key === "x");
       }
     }
   });

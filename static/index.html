@@ -311,9 +311,14 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="ctx-menu" class="ctx-menu" hidden>
     <div data-group="text">
+      <button type="button" data-clip="copy" data-i18n="menu_copy">Copy</button>
+      <button type="button" data-clip="cut" data-i18n="menu_cut">Cut</button>
       <button type="button" data-text="delete" class="danger" data-i18n="text_delete">Delete text</button>
     </div>
     <div data-group="image">
+      <button type="button" data-clip="copy" data-i18n="menu_copy">Copy</button>
+      <button type="button" data-clip="cut" data-i18n="menu_cut">Cut</button>
+      <div class="ctx-sep"></div>
       <button type="button" data-img="top" data-i18n="image_front">Bring to front</button>
       <button type="button" data-img="under" data-i18n="image_under_text">Send under text</button>
       <button type="button" data-img="bottom" data-i18n="image_back">Send to back</button>
@@ -321,7 +326,18 @@
       <button type="button" data-img="delete" class="danger" data-i18n="image_delete">Delete picture</button>
     </div>
     <div data-group="shape">
+      <button type="button" data-clip="copy" data-i18n="menu_copy">Copy</button>
+      <button type="button" data-clip="cut" data-i18n="menu_cut">Cut</button>
+      <div class="ctx-sep"></div>
+      <button type="button" data-shape="top" data-i18n="shape_top">Bring to front</button>
+      <button type="button" data-shape="up" data-i18n="shape_up">Bring forward</button>
+      <button type="button" data-shape="down" data-i18n="shape_down">Send backward</button>
+      <button type="button" data-shape="bottom" data-i18n="shape_bottom">Send to back</button>
+      <div class="ctx-sep"></div>
       <button type="button" data-shape="delete" class="danger" data-i18n="shape_delete">Delete shape</button>
+    </div>
+    <div data-group="paste">
+      <button type="button" data-paste="1" data-i18n="menu_paste">Paste</button>
     </div>
   </div>
   <script type="module" src="/js/main.js"></script>

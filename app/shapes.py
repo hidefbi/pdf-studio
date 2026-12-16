@@ -1,3 +1,4 @@
+# Copyright (C) 2026 hidefbi
 import math
 import re
 
@@ -354,6 +355,32 @@ def delete_shape(page: pymupdf.Page, kind: str, rect) -> None:
     _write(page, data)
 
 
+def add_shape(page: pymupdf.Page, kind: str, dest, stroke, fill, width) -> None:
+    if kind not in ("line", "rect") or not dest:
+        raise ValueError("shape_bad_request")
+    if stroke is not None and not _rgb(stroke) or fill is not None and not _rgb(fill):
+        raise ValueError("shape_bad_request")
+    if not 0.1 <= width <= 50:
+        raise ValueError("shape_bad_request")
+    if kind == "line":
+        if stroke is None or len(dest) != 2:
+            raise ValueError("shape_bad_request")
+        (x0, y0), (x1, y1) = dest
+        if math.hypot(x1 - x0, y1 - y0) < MIN_PT:
+            raise ValueError("shape_too_small")
+        pts, fill = dest, None
+    else:
+        if (stroke is None and fill is None) or len(dest) != 4:
+            raise ValueError("shape_bad_request")
+        x0, y0, x1, y1 = dest
+        if abs(x1 - x0) < MIN_PT or abs(y1 - y0) < MIN_PT:
+            raise ValueError("shape_too_small")
+        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    style = {"fill": fill, "color": stroke, "width": width}
+    body = _emit(kind, _to_user(IDENT, pts, page.cropbox), style, 1.0, True)
+    _write(page, page.read_contents() + b"\n" + body)
+
+
 def reshape(page: pymupdf.Page, kind: str, rect, dest, paint=None) -> None:
     if kind not in ("line", "rect") or not rect or len(rect) != 4:
         raise ValueError("shape_bad_request")
@@ -398,4 +425,84 @@ def reshape(page: pymupdf.Page, kind: str, rect, dest, paint=None) -> None:
     for i, ev in enumerate(evs):
         piece = body if i == len(evs) - 1 else b""
         data = data[:ev["start"]] + piece + data[ev["end"]:]
+    _write(page, data)
+
+
+LAYERS = ("top", "up", "down", "bottom")
+
+
+def _ctm_at(data: bytes, pos: int):
+    ctm, saved, args = IDENT, [], []
+    for kind, value, _, _ in tokens(data[:pos]):
+        if kind != "op":
+            args.append(value if kind == "num" else None)
+            continue
+        if value == "q":
+            saved.append(ctm)
+        elif value == "Q" and saved:
+            ctm = saved.pop()
+        elif value == "cm" and _floats(args, 6):
+            ctm = _mul(args[-6:], ctm)
+        args = []
+    return ctm
+
+
+def _clip_at(data: bytes, pos: int) -> bool:
+    saved, clip = [], False
+    for kind, value, _, _ in tokens(data[:pos]):
+        if kind != "op":
+            continue
+        if value == "q":
+            saved.append(clip)
+        elif value == "Q" and saved:
+            clip = saved.pop()
+        elif value in ("W", "W*"):
+            clip = True
+    return clip
+
+
+def layer_shape(page: pymupdf.Page, kind: str, rect, z: str) -> None:
+    if kind not in ("line", "rect") or not rect or len(rect) != 4 or z not in LAYERS:
+        raise ValueError("shape_bad_request")
+    src, own = find(page, kind, rect)
+    style = own["style"]
+    for key in ("stroke_opacity", "fill_opacity"):
+        if style.get(key) is not None and style[key] < 0.999:
+            raise ValueError("shape_clipped")
+
+    shapes = sorted((min(e["start"] for e in o["events"]), max(e["end"] for e in o["events"]))
+                    for o in owners(page).values() if o["style"] is not None)
+    mine = min(e["start"] for e in own["events"])
+    at = [s for s, _ in shapes].index(mine)
+    data = page.read_contents()
+    if z == "top":
+        anchor = len(data)
+    elif z == "bottom":
+        anchor = 0
+    elif z == "up":
+        if at + 1 == len(shapes):
+            return
+        anchor = shapes[at + 1][1]
+    else:
+        if at == 0:
+            return
+        anchor = shapes[at - 1][0]
+    if _clip_at(data, anchor):
+        raise ValueError("shape_clipped")
+
+    ctm = _ctm_at(data, anchor)
+    scale = _scale(ctm)
+    axis = abs(ctm[1]) < 1e-9 and abs(ctm[2]) < 1e-9
+    if kind == "line":
+        a, b = src["items"][0][1], src["items"][0][2]
+        pts = [(a.x, a.y), (b.x, b.y)]
+    else:
+        x0, y0, x1, y1 = src["rect"]
+        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    body = _emit(kind, _to_user(ctm, pts, page.cropbox), style, scale, axis)
+
+    edits = [(ev["start"], ev["end"], b"") for ev in own["events"]]
+    edits.append((anchor, anchor, b"\n" + body + b"\n"))
+    for start, end, piece in sorted(edits, reverse=True):
+        data = data[:start] + piece + data[end:]
     _write(page, data)
