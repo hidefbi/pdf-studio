@@ -161,7 +161,7 @@ export async function pasteInternal() {
   const sh = clip.shape;
   const dx = x - clip.ref[0];
   const dy = y - clip.ref[1];
-  const line = sh.kind === "line";
+  const line = sh.kind === "line" || sh.kind === "arrow";
   await applyOps([{
     type: "add_shape",
     page: state.page,

@@ -1,6 +1,6 @@
 import { $, getJson, hexToRgb, state, t, toast } from "./core.js";
 import { scaleFactor } from "./view.js";
-import { applyOps } from "./tools.js";
+import { applyOps, setTool } from "./tools.js";
 import { runAction } from "./files.js";
 import { placeBox } from "./editor.js";
 import { sameBox } from "./images.js";
@@ -17,6 +17,8 @@ const RECT_HANDLES = [
   ["nw", 0, 0], ["n", 0.5, 0], ["ne", 1, 0], ["e", 1, 0.5],
   ["se", 1, 1], ["s", 0.5, 1], ["sw", 0, 1], ["w", 0, 0.5],
 ];
+const CLOSED = ["rect", "ellipse", "triangle"];
+const SHAPE_KINDS = ["line", "arrow", "rect", "ellipse", "triangle"];
 const boxShapes = new WeakMap();
 
 export async function ensureShapes() {
@@ -30,7 +32,7 @@ export async function ensureShapes() {
 }
 
 export function isSelectable(shape) {
-  return shape.kind === "line" || shape.kind === "rect";
+  return SHAPE_KINDS.includes(shape.kind);
 }
 
 export function hitBox(shape) {
@@ -83,11 +85,11 @@ export function syncShapeBar() {
     bar.hidden = true;
     return;
   }
-  const isRect = shape.kind === "rect";
-  $("#shape-stroke-on").hidden = !isRect;
+  const closed = CLOSED.includes(shape.kind);
+  $("#shape-stroke-on").hidden = !closed;
   $("#shape-stroke-on").checked = Boolean(shape.color);
   $("#shape-stroke").value = rgbHex(shape.color || [0, 0, 0]);
-  $("#shape-fill-field").hidden = !isRect;
+  $("#shape-fill-field").hidden = !closed;
   $("#shape-fill-on").checked = Boolean(shape.fill);
   $("#shape-fill").value = rgbHex(shape.fill || [1, 1, 1]);
   $("#shape-width").value = shape.width || 1;
@@ -103,8 +105,19 @@ export function syncShapeBar() {
   bar.style.top = `${top}px`;
 }
 
+function bindShapePicker() {
+  $("#shape-pop").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-kind]");
+    if (!btn) return;
+    state.shapeTool = btn.dataset.kind;
+    setTool("shape");
+    $("#shape-pop").hidden = true;
+  });
+}
+
 export function bindShapeBar() {
   bindShapeMenu();
+  bindShapePicker();
   const apply = () => {
     const shape = currentShape();
     if (!shape) return;
@@ -114,7 +127,7 @@ export function bindShapeBar() {
       return;
     }
     const stroke = $("#shape-stroke-on").checked ? hexToRgb($("#shape-stroke").value) : null;
-    const fill = shape.kind === "rect" && $("#shape-fill-on").checked ? hexToRgb($("#shape-fill").value) : null;
+    const fill = CLOSED.includes(shape.kind) && $("#shape-fill-on").checked ? hexToRgb($("#shape-fill").value) : null;
     runAction(() => reshapeShape(shape, geometryOf(shape), { stroke, fill, width }));
   };
   ["shape-stroke-on", "shape-stroke", "shape-fill-on", "shape-fill", "shape-width"].forEach((id) => {
@@ -168,7 +181,7 @@ export function syncShapeHandles(el, on) {
     handle.addEventListener("pointerdown", (e) => startShapeDrag(e, shape, name));
     el.appendChild(handle);
   };
-  if (shape.kind === "line") {
+  if (shape.kind === "line" || shape.kind === "arrow") {
     place("p1", ...shape.points[0]);
     place("p2", ...shape.points[1]);
     return;
@@ -194,7 +207,7 @@ function nextRect(rect, handle, dx, dy) {
 }
 
 function nextGeometry(shape, handle, dx, dy) {
-  if (shape.kind === "line") {
+  if (shape.kind === "line" || shape.kind === "arrow") {
     const points = shape.points.map(([x, y]) => [x, y]);
     if (handle === "move") {
       points.forEach((p) => { p[0] += dx; p[1] += dy; });

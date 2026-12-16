@@ -15,6 +15,7 @@ export const PASTE_OFFSET = 12; // PDF points
 
 export const state = {
   thumbsKey: "",
+  shapeTool: "rect",
   keepScroll: null,
   lineCache: { key: "", lines: [] },
   editor: null,

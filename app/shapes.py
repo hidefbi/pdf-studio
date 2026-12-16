@@ -10,6 +10,10 @@ COVER_PT = 2.0
 FILL_OPS = {"f", "F", "f*", "B", "B*", "b", "b*"}
 STROKE_OPS = {"S", "s", "B", "B*", "b", "b*"}
 PATH_OPS = {"m", "l", "c", "v", "y", "re"}
+KINDS = ("line", "arrow", "rect", "ellipse", "triangle")
+CLOSED = ("rect", "ellipse", "triangle")
+KAPPA = 0.5523
+ARM = math.radians(28)
 SPACE = b" \t\r\n\f\x00"
 DELIM = b"()<>[]{}/%"
 IDENT = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
@@ -33,6 +37,40 @@ def axis_quad(d: dict) -> bool:
                for a, b in zip(pts, pts[1:] + pts[:1]))
 
 
+def _near(a, b):
+    return abs(a[0] - b[0]) < SAME_PT and abs(a[1] - b[1]) < SAME_PT
+
+
+def _xy(p):
+    return (p.x, p.y)
+
+
+def _arrow_ok(items):
+    if len(items) != 4:
+        return False
+    tip, left = _xy(items[0][2]), _xy(items[1][2])
+    return _near(_xy(items[1][1]), tip) and _near(_xy(items[2][1]), left) \
+        and _near(_xy(items[2][2]), tip) and _near(_xy(items[3][1]), tip)
+
+
+def _ellipse_ok(items, rect):
+    x0, y0, x1, y1 = rect
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    ends = [_xy(it[4]) for it in items]
+    return all(any(_near(e, w) for e in ends) for w in [(x1, cy), (cx, y1), (x0, cy), (cx, y0)])
+
+
+def _triangle_ok(items, rect):
+    x0, y0, x1, y1 = rect
+    pts = []
+    for it in items:
+        for p in (_xy(it[1]), _xy(it[2])):
+            if not any(_near(p, q) for q in pts):
+                pts.append(p)
+    want = [((x0 + x1) / 2, y0), (x1, y1), (x0, y1)]
+    return len(pts) == 3 and all(any(_near(w, p) for p in pts) for w in want)
+
+
 def base_kind(d: dict) -> str:
     items = d["items"]
     if len(items) == 1 and d["type"] == "s" and items[0][0] == "l":
@@ -41,6 +79,12 @@ def base_kind(d: dict) -> str:
         return "rect"
     if d["type"] == "f" and all(it[0] == "l" for it in items) and axis_quad(d):
         return "rect"
+    if d["type"] == "s" and all(it[0] == "l" for it in items) and _arrow_ok(items):
+        return "arrow"
+    if len(items) == 4 and all(it[0] == "c" for it in items) and _ellipse_ok(items, d["rect"]):
+        return "ellipse"
+    if len(items) in (3, 4) and all(it[0] == "l" for it in items) and _triangle_ok(items, d["rect"]):
+        return "triangle"
     return "other"
 
 
@@ -167,9 +211,9 @@ def paint_events(page: pymupdf.Page):
         elif value in ("m", "l") and _floats(args, 2):
             path.append(_pt(ctm, *args[-2:]))
         elif value == "c" and _floats(args, 6):
-            path += [_pt(ctm, *args[k:k + 2]) for k in (-6, -4, -2)]
+            path += [_pt(ctm, args[-6], args[-5]), _pt(ctm, args[-4], args[-3]), _pt(ctm, args[-2], args[-1])]
         elif value in ("v", "y") and _floats(args, 4):
-            path += [_pt(ctm, *args[k:k + 2]) for k in (-4, -2)]
+            path += [_pt(ctm, args[-4], args[-3]), _pt(ctm, args[-2], args[-1])]
         elif value == "re" and _floats(args, 4):
             x, y, w, h = args[-4:]
             path += [_pt(ctm, px, py) for px, py in ((x, y), (x + w, y), (x + w, y + h), (x, y + h))]
@@ -261,7 +305,7 @@ def shapes_of(page: pymupdf.Page):
             "color": list(d["color"]) if d["color"] else None,
             "fill": list(d["fill"]) if d["fill"] else None,
         }
-        if kind == "line":
+        if kind in ("line", "arrow"):
             a, b = d["items"][0][1], d["items"][0][2]
             item["points"] = [[round(a.x, 2), round(a.y, 2)], [round(b.x, 2), round(b.y, 2)]]
         out.append(item)
@@ -329,14 +373,30 @@ def _emit(kind, pts, style, scale, axis):
         if join is not None:
             out.append("%d j" % join)
     if kind == "line":
-        (x0, y0), (x1, y1) = pts
+        (x0, y0), (x1, y1) = pts[:2]
         out.append("%.4f %.4f m %.4f %.4f l" % (x0, y0, x1, y1))
-    elif axis:
+    elif kind == "arrow":
+        tail, tip, left, right = pts
+        out.append("1 J 1 j")
+        out.append("%.4f %.4f m %.4f %.4f l %.4f %.4f l %.4f %.4f l %.4f %.4f l" % (*tail, *tip, *left, *tip, *right))
+    elif kind == "ellipse":
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+        cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
+        kx, ky = rx * KAPPA, ry * KAPPA
+        out.append(("%.4f %.4f m " + "%.4f %.4f %.4f %.4f %.4f %.4f c " * 4 + "h") % (
+            cx + rx, cy,
+            cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry,
+            cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy,
+            cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry,
+            cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy))
+    elif kind == "rect" and axis:
         xs = [p[0] for p in pts]
         ys = [p[1] for p in pts]
         out.append("%.4f %.4f %.4f %.4f re" % (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)))
     else:
-        out.append("%.4f %.4f m %.4f %.4f l %.4f %.4f l %.4f %.4f l h" % tuple(v for p in pts for v in p))
+        out.append("%.4f %.4f m" % pts[0] + "".join(" %.4f %.4f l" % p for p in pts[1:]) + " h")
     op = "B" if fill is not None and color is not None else "f" if fill is not None else "S"
     if style.get("even_odd") and fill is not None:
         op += "*"
@@ -346,7 +406,7 @@ def _emit(kind, pts, style, scale, axis):
 
 
 def delete_shape(page: pymupdf.Page, kind: str, rect) -> None:
-    if kind not in ("line", "rect") or not rect or len(rect) != 4:
+    if kind not in KINDS or not rect or len(rect) != 4:
         raise ValueError("shape_bad_request")
     _, own = find(page, kind, rect)
     data = page.read_contents()
@@ -355,59 +415,69 @@ def delete_shape(page: pymupdf.Page, kind: str, rect) -> None:
     _write(page, data)
 
 
+def _arms(tail, tip, width):
+    dx, dy = tip[0] - tail[0], tip[1] - tail[1]
+    n = math.hypot(dx, dy)
+    bx, by = -dx / n, -dy / n
+    head = max(6.0, 5 * width)
+    c, s = math.cos(ARM), math.sin(ARM)
+    left = (tip[0] + head * (bx * c - by * s), tip[1] + head * (bx * s + by * c))
+    right = (tip[0] + head * (bx * c + by * s), tip[1] + head * (-bx * s + by * c))
+    return [left, right]
+
+
+def _geom(kind, dest, width):
+    if kind in ("line", "arrow"):
+        if len(dest) != 2:
+            raise ValueError("shape_bad_request")
+        (x0, y0), (x1, y1) = dest
+        if math.hypot(x1 - x0, y1 - y0) < MIN_PT:
+            raise ValueError("shape_too_small")
+        if kind == "line":
+            return [(x0, y0), (x1, y1)]
+        return [(x0, y0), (x1, y1)] + _arms((x0, y0), (x1, y1), width)
+    if len(dest) != 4:
+        raise ValueError("shape_bad_request")
+    x0, x1 = min(dest[0], dest[2]), max(dest[0], dest[2])
+    y0, y1 = min(dest[1], dest[3]), max(dest[1], dest[3])
+    if x1 - x0 < MIN_PT or y1 - y0 < MIN_PT:
+        raise ValueError("shape_too_small")
+    if kind == "triangle":
+        return [((x0 + x1) / 2, y0), (x1, y1), (x0, y1)]
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
 def add_shape(page: pymupdf.Page, kind: str, dest, stroke, fill, width) -> None:
-    if kind not in ("line", "rect") or not dest:
+    if kind not in KINDS or not dest:
         raise ValueError("shape_bad_request")
     if stroke is not None and not _rgb(stroke) or fill is not None and not _rgb(fill):
         raise ValueError("shape_bad_request")
     if not 0.1 <= width <= 50:
         raise ValueError("shape_bad_request")
-    if kind == "line":
-        if stroke is None or len(dest) != 2:
+    if kind in ("line", "arrow"):
+        if stroke is None:
             raise ValueError("shape_bad_request")
-        (x0, y0), (x1, y1) = dest
-        if math.hypot(x1 - x0, y1 - y0) < MIN_PT:
-            raise ValueError("shape_too_small")
-        pts, fill = dest, None
-    else:
-        if (stroke is None and fill is None) or len(dest) != 4:
-            raise ValueError("shape_bad_request")
-        x0, y0, x1, y1 = dest
-        if abs(x1 - x0) < MIN_PT or abs(y1 - y0) < MIN_PT:
-            raise ValueError("shape_too_small")
-        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        fill = None
+    elif stroke is None and fill is None:
+        raise ValueError("shape_bad_request")
+    pts = _geom(kind, dest, width)
     style = {"fill": fill, "color": stroke, "width": width}
     body = _emit(kind, _to_user(IDENT, pts, page.cropbox), style, 1.0, True)
     _write(page, page.read_contents() + b"\n" + body)
 
 
 def reshape(page: pymupdf.Page, kind: str, rect, dest, paint=None) -> None:
-    if kind not in ("line", "rect") or not rect or len(rect) != 4:
+    if kind not in KINDS or not rect or len(rect) != 4 or not dest:
         raise ValueError("shape_bad_request")
     if paint is not None:
         stroke, fill, width = paint
-        if kind == "line":
+        if kind in ("line", "arrow"):
             fill = None
         if stroke is None and fill is None or stroke is not None and not _rgb(stroke):
             raise ValueError("shape_bad_request")
         if fill is not None and not _rgb(fill) or not 0.1 <= width <= 50:
             raise ValueError("shape_bad_request")
     src, own = find(page, kind, rect)
-    if kind == "line":
-        if not dest or len(dest) != 2:
-            raise ValueError("shape_bad_request")
-        (x0, y0), (x1, y1) = dest
-        if math.hypot(x1 - x0, y1 - y0) < MIN_PT:
-            raise ValueError("shape_too_small")
-        pts = dest
-    else:
-        if not dest or len(dest) != 4:
-            raise ValueError("shape_bad_request")
-        x0, y0, x1, y1 = dest
-        if abs(x1 - x0) < MIN_PT or abs(y1 - y0) < MIN_PT:
-            raise ValueError("shape_too_small")
-        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-
     style = dict(own["style"])
     for key in ("stroke_opacity", "fill_opacity"):
         if style.get(key) is not None and style[key] < 0.999:
@@ -418,6 +488,9 @@ def reshape(page: pymupdf.Page, kind: str, rect, dest, paint=None) -> None:
     ctm = own["events"][0]["ctm"]
     scale = _scale(ctm)
     axis = abs(ctm[1]) < 1e-9 and abs(ctm[2]) < 1e-9
+    if kind == "ellipse" and not axis:
+        raise ValueError("shape_clipped")
+    pts = _geom(kind, dest, style["width"])
     body = _emit(kind, _to_user(ctm, pts, page.cropbox), style, scale, axis)
 
     data = page.read_contents()
@@ -461,8 +534,14 @@ def _clip_at(data: bytes, pos: int) -> bool:
     return clip
 
 
+def _dest_of(kind, d):
+    if kind in ("line", "arrow"):
+        return [_xy(d["items"][0][1]), _xy(d["items"][0][2])]
+    return list(d["rect"])
+
+
 def layer_shape(page: pymupdf.Page, kind: str, rect, z: str) -> None:
-    if kind not in ("line", "rect") or not rect or len(rect) != 4 or z not in LAYERS:
+    if kind not in KINDS or not rect or len(rect) != 4 or z not in LAYERS:
         raise ValueError("shape_bad_request")
     src, own = find(page, kind, rect)
     style = own["style"]
@@ -493,12 +572,9 @@ def layer_shape(page: pymupdf.Page, kind: str, rect, z: str) -> None:
     ctm = _ctm_at(data, anchor)
     scale = _scale(ctm)
     axis = abs(ctm[1]) < 1e-9 and abs(ctm[2]) < 1e-9
-    if kind == "line":
-        a, b = src["items"][0][1], src["items"][0][2]
-        pts = [(a.x, a.y), (b.x, b.y)]
-    else:
-        x0, y0, x1, y1 = src["rect"]
-        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    if kind == "ellipse" and not axis:
+        raise ValueError("shape_clipped")
+    pts = _geom(kind, _dest_of(kind, src), style["width"])
     body = _emit(kind, _to_user(ctm, pts, page.cropbox), style, scale, axis)
 
     edits = [(ev["start"], ev["end"], b"") for ev in own["events"]]

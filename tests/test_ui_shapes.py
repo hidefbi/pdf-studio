@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pymupdf
 
-from support import doc_id_of, saved_pdf
+from support import call, doc_id_of, saved_pdf
 
 
 def make_pdf(path):
@@ -264,3 +264,44 @@ def test_layer_menu_brings_rect_to_front_in_browser(ui_small, server, tmp_path):
     found = saved_pdf(server.base, doc)[0].get_drawings()
     fills = [tuple(d["fill"]) for d in found if d["fill"] is not None]
     assert fills[-1] == (0, 1, 0)
+
+
+def test_draw_ellipse_from_shapes_menu_in_browser(ui_small, server, tmp_path):
+    ui = ui_small
+    page = ui.page
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    page.evaluate(f"() => window.pdfStudio.openDoc('{doc}')")
+    page.wait_for_selector("#stage:not([hidden])")
+    page.wait_for_timeout(900)
+
+    page.locator(".tool[data-tool=shape]").click()
+    page.locator("#shape-pop button[data-kind=ellipse]").click()
+    page.wait_for_timeout(300)
+    ov = page.locator("#overlay").bounding_box()
+    drag(page, ov["x"] + ov["width"] * 0.7, ov["y"] + ov["height"] * 0.2,
+         ov["width"] * 0.15, ov["height"] * 0.2)
+
+    found = saved_pdf(server.base, doc)[0].get_drawings()
+    assert any(len(d["items"]) == 4 and all(it[0] == "c" for it in d["items"]) for d in found)
+
+
+def test_draw_each_shape_kind_in_browser(ui_small, server, tmp_path):
+    ui = ui_small
+    page = ui.page
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    page.evaluate(f"() => window.pdfStudio.openDoc('{doc}')")
+    page.wait_for_selector("#stage:not([hidden])")
+    page.wait_for_timeout(900)
+
+    kinds = ["line", "arrow", "rect", "ellipse", "triangle"]
+    ov = page.locator("#overlay").bounding_box()
+    for i, kind in enumerate(kinds):
+        page.locator(".tool[data-tool=shape]").click()
+        page.locator(f"#shape-pop button[data-kind={kind}]").click()
+        page.wait_for_timeout(200)
+        drag(page, ov["x"] + ov["width"] * 0.55, ov["y"] + ov["height"] * (0.05 + i * 0.17),
+             ov["width"] * 0.3, ov["height"] * 0.1)
+
+    status, body = call(server.base, "GET", f"/api/docs/{doc}/pages/0/shapes")
+    assert status == 200
+    assert {s["kind"] for s in body["shapes"]} >= set(kinds)

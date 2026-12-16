@@ -11,6 +11,7 @@ export function setTool(tool) {
   state.tool = tool;
   document.querySelectorAll(".tool").forEach((b) => b.classList.toggle("active", b.dataset.tool === tool));
   $("#overlay").classList.toggle("active", tool !== "select" && tool !== "replace");
+  $("#shape-pop").hidden = tool !== "shape";
   endEdit(true);
   drawTextLayer().catch(showError);
   if (tool === "replace") toast(t("hint_replace"));
@@ -26,6 +27,8 @@ export function drawPreview() {
   if (state.tool === "ink" && state.ink) {
     const pts = state.ink.map(([x, y]) => `${x / s},${y / s}`).join(" ");
     shape = svgShape("polyline", { points: pts, fill: "none", stroke: $("#color").value, "stroke-width": 2 });
+  } else if (state.tool === "shape" && d && d.moved) {
+    shape = shapePreview(state.shapeTool, d, s);
   } else if (d && d.moved) {
     const [x0, y0, x1, y1] = normRect(d.start, d.last);
     shape = svgShape("rect", {
@@ -33,6 +36,45 @@ export function drawPreview() {
     });
   }
   svg.replaceChildren(...(shape ? [shape] : []));
+}
+
+function shapeDraft(kind, a, b, shift) {
+  const [x0, y0] = a;
+  let [x1, y1] = b;
+  if (kind === "line" || kind === "arrow") {
+    if (shift) {
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      const ang = Math.round(Math.atan2(y1 - y0, x1 - x0) / (Math.PI / 4)) * (Math.PI / 4);
+      x1 = x0 + len * Math.cos(ang);
+      y1 = y0 + len * Math.sin(ang);
+    }
+    return { points: [[x0, y0], [x1, y1]] };
+  }
+  if (shift) {
+    const m = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    x1 = x0 + (x1 < x0 ? -m : m);
+    y1 = y0 + (y1 < y0 ? -m : m);
+  }
+  return { rect: normRect([x0, y0], [x1, y1]) };
+}
+
+function shapePreview(kind, d, s) {
+  const g = shapeDraft(kind, d.start, d.last, d.shift);
+  if (g.points) {
+    const [[x1, y1], [x2, y2]] = g.points;
+    return svgShape("line", { class: "preview", x1: x1 / s, y1: y1 / s, x2: x2 / s, y2: y2 / s });
+  }
+  const [x0, y0, x1, y1] = g.rect;
+  if (kind === "ellipse") {
+    return svgShape("ellipse", {
+      class: "preview", cx: (x0 + x1) / 2 / s, cy: (y0 + y1) / 2 / s, rx: (x1 - x0) / 2 / s, ry: (y1 - y0) / 2 / s,
+    });
+  }
+  if (kind === "triangle") {
+    const pts = `${(x0 + x1) / 2 / s},${y0 / s} ${x1 / s},${y1 / s} ${x0 / s},${y1 / s}`;
+    return svgShape("polygon", { class: "preview", points: pts });
+  }
+  return svgShape("rect", { class: "preview", x: x0 / s, y: y0 / s, width: (x1 - x0) / s, height: (y1 - y0) / s });
 }
 
 const RELAYOUT_OPS = new Set(["delete_page", "move_page", "rotate_page"]);
@@ -108,9 +150,14 @@ export async function finishTool(drag) {
       await applyOps([{ type: tool, page, rect, color: HIGHLIGHT_COLOR }]);
       break;
     }
-    case "rect": {
+    case "shape": {
       if (tiny) return;
-      await applyOps([{ type: "rect", page, rect, color, width: 1.5 }]);
+      const kind = state.shapeTool;
+      const g = shapeDraft(kind, drag.start, drag.last, drag.shift);
+      const op = { type: "add_shape", page, kind, stroke: color, fill: null, width: 1.5 };
+      if (g.points) op.points = [g.points];
+      else op.dest = g.rect;
+      await applyOps([op]);
       break;
     }
     case "redact": {
@@ -158,6 +205,7 @@ export function bindCanvas() {
     const d = state.drag;
     if (!d) return;
     d.last = toPdf(e.clientX, e.clientY);
+    d.shift = e.shiftKey;
     if (Math.hypot(e.clientX - d.screen[0], e.clientY - d.screen[1]) > 4) d.moved = true;
     if (state.tool === "ink" && state.ink) state.ink.push(d.last);
     drawPreview();

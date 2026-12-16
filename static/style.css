@@ -268,3 +268,8 @@ input[type="color"] { width: 36px; height: 30px; border: 1px solid var(--line); 
 .row .narrow { width: 64px; }
 .row .label { color: #5b6472; font-size: 13px; white-space: nowrap; }
 .ctx-menu [data-group][hidden] { display: none; }
+.shape-wrap { position: relative; display: inline-flex; }
+.shape-pop { position: absolute; top: 100%; left: 0; z-index: 30; margin-top: 4px; min-width: 150px; padding: 4px; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+.shape-pop[hidden] { display: none; }
+.shape-pop button { text-align: left; border: 0; border-radius: 5px; padding: 7px 10px; background: transparent; }
+.shape-pop button:hover { background: rgba(0,0,0,.06); }

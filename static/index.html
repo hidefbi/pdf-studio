@@ -54,7 +54,16 @@
         <button class="tool" data-tool="highlight" data-i18n="tool_highlight">Highlight</button>
         <button class="tool" data-tool="underline" data-i18n="tool_underline">Underline</button>
         <button class="tool" data-tool="strikeout" data-i18n="tool_strike">Strikeout</button>
-        <button class="tool" data-tool="rect" data-i18n="tool_rect">Rectangle</button>
+        <span class="shape-wrap">
+          <button class="tool" data-tool="shape" data-i18n="tool_shape">Shapes</button>
+          <div id="shape-pop" class="shape-pop" hidden>
+            <button type="button" data-kind="line" data-i18n="shape_line">Line</button>
+            <button type="button" data-kind="arrow" data-i18n="shape_arrow">Arrow</button>
+            <button type="button" data-kind="rect" data-i18n="shape_rect">Rectangle</button>
+            <button type="button" data-kind="ellipse" data-i18n="shape_ellipse">Ellipse</button>
+            <button type="button" data-kind="triangle" data-i18n="shape_triangle">Triangle</button>
+          </div>
+        </span>
         <button class="tool" data-tool="ink" data-i18n="tool_ink">Draw</button>
         <button class="tool" data-tool="note" data-i18n="tool_note">Note</button>
         <button class="tool" data-tool="image" data-i18n="tool_image">Image</button>

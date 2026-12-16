@@ -426,3 +426,68 @@ def test_layer_keeps_text_and_color(server, tmp_path):
     blue = next(d for d in found if tuple(d["fill"]) == BLUE)
     assert close(blue["rect"], STACK["blue"]) and len(found) == 3
     assert "Keep" in word_text(saved_pdf(server.base, doc))
+
+
+def add(base, doc, body):
+    return call(base, "POST", f"/api/docs/{doc}/ops", {"ops": [{"type": "add_shape", "page": 0, **body}]})
+
+
+def kind_rect(base, doc, kind):
+    return next((s for s in shapes_of(base, doc)["shapes"] if s["kind"] == kind), None)
+
+
+def test_add_arrow_ellipse_triangle_and_list_them(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    assert add(server.base, doc, {"kind": "ellipse", "dest": [200, 150, 260, 190], "stroke": [0, 0, 1], "fill": None, "width": 1})[0] == 200
+    assert add(server.base, doc, {"kind": "triangle", "dest": [280, 150, 340, 190], "stroke": [0, 0, 0], "fill": [1, 1, 0], "width": 1})[0] == 200
+    assert add(server.base, doc, {"kind": "arrow", "points": [[[60, 270], [200, 270]]], "stroke": [1, 0, 0], "fill": None, "width": 2})[0] == 200
+    ell = kind_rect(server.base, doc, "ellipse")
+    tri = kind_rect(server.base, doc, "triangle")
+    arr = kind_rect(server.base, doc, "arrow")
+    assert ell and close(ell["rect"], (200, 150, 260, 190))
+    assert tri and close(tri["rect"], (280, 150, 340, 190))
+    assert arr and arr["points"] == [[60.0, 270.0], [200.0, 270.0]]
+    assert "Keep" in word_text(saved_pdf(server.base, doc))
+
+
+def test_add_shape_rejects_bad_geometry(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    assert add(server.base, doc, {"kind": "arrow", "points": [[[60, 270], [60, 270]]], "stroke": [1, 0, 0], "width": 2})[0] == 400
+    assert add(server.base, doc, {"kind": "ellipse", "dest": [200, 150, 260, 190], "stroke": None, "fill": None, "width": 1})[0] == 400
+    assert add(server.base, doc, {"kind": "star", "dest": [200, 150, 260, 190], "stroke": [0, 0, 0], "width": 1})[0] == 400
+
+
+def test_stretch_ellipse_triangle_and_arrow(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    add(server.base, doc, {"kind": "ellipse", "dest": [200, 150, 260, 190], "stroke": [0, 0, 1], "fill": None, "width": 1})
+    add(server.base, doc, {"kind": "triangle", "dest": [280, 150, 340, 190], "stroke": [0, 0, 0], "fill": [1, 1, 0], "width": 1})
+    add(server.base, doc, {"kind": "arrow", "points": [[[60, 270], [200, 270]]], "stroke": [1, 0, 0], "fill": None, "width": 2})
+
+    ell = kind_rect(server.base, doc, "ellipse")
+    assert reshape(server.base, doc, {"kind": "ellipse", "rect": ell["rect"], "dest": [200, 150, 320, 200]})[0] == 200
+    ell = kind_rect(server.base, doc, "ellipse")
+    assert close(ell["rect"], (200, 150, 320, 200))
+
+    tri = kind_rect(server.base, doc, "triangle")
+    assert reshape(server.base, doc, {"kind": "triangle", "rect": tri["rect"], "dest": [280, 150, 380, 200]})[0] == 200
+    tri = kind_rect(server.base, doc, "triangle")
+    assert tri and close(tri["rect"], (280, 150, 380, 200))
+
+    arr = kind_rect(server.base, doc, "arrow")
+    status, _ = call(server.base, "POST", f"/api/docs/{doc}/ops", {"ops": [
+        {"type": "reshape_shape", "page": 0, "kind": "arrow", "rect": arr["rect"], "points": [[[60, 270], [240, 300]]]},
+    ]})
+    assert status == 200
+    arr = kind_rect(server.base, doc, "arrow")
+    assert arr and arr["points"] == [[60.0, 270.0], [240.0, 300.0]]
+
+
+def test_layer_ellipse_to_front(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    add(server.base, doc, {"kind": "ellipse", "dest": [200, 150, 260, 190], "stroke": [0, 0, 1], "fill": None, "width": 1})
+    ell = kind_rect(server.base, doc, "ellipse")
+    status, _ = call(server.base, "POST", f"/api/docs/{doc}/ops", {"ops": [
+        {"type": "set_shape_layer", "page": 0, "kind": "ellipse", "rect": ell["rect"], "z": "top"},
+    ]})
+    assert status == 200
+    assert kind_rect(server.base, doc, "ellipse") is not None
