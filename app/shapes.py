@@ -268,6 +268,13 @@ def _lookup(index, rect):
             if all(abs(a - b) < SAME_PT for a, b in zip(r, rect))]
 
 
+def _twins(group: list, hits: list) -> bool:
+    if len(group) < 2 or len(hits) != len(group) or any(g["type"] != "s" for g in group):
+        return False
+    sig = lambda g: (repr(g["items"]), g["width"], tuple(g["color"] or ()), repr(g.get("dashes")))
+    return all(sig(g) == sig(group[0]) for g in group) and all(_ops_ok([h], False, True) for h in hits)
+
+
 def owners(page: pymupdf.Page, ext=None) -> dict:
     events = paint_events(page)
     if events is None:
@@ -289,6 +296,9 @@ def owners(page: pymupdf.Page, ext=None) -> dict:
             sd = next(g for g in group if g["type"] == "s")
             out[fd["seqno"]] = {"events": hits, "style": _style(fd, sd)}
             out[sd["seqno"]] = {"events": hits, "style": None}
+        elif _twins(group, hits):
+            for g, h in zip(group, hits):
+                out[g["seqno"]] = {"events": [h], "style": _style(g, g)}
     return out
 
 
@@ -334,6 +344,12 @@ def _rgb(value) -> bool:
 
 def _write(page: pymupdf.Page, data: bytes) -> None:
     xrefs = page.get_contents()
+    if not xrefs:
+        xref = page.parent.get_new_xref()
+        page.parent.update_object(xref, "<<>>")
+        page.parent.update_stream(xref, data)
+        page.set_contents(xref)
+        return
     page.parent.update_stream(xrefs[0], data)
     for xref in xrefs[1:]:
         page.parent.update_stream(xref, b"")

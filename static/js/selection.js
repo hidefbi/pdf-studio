@@ -5,7 +5,7 @@ import { openLineEditor, placeBox } from "./editor.js";
 import { runAction } from "./files.js";
 import { bindImageBox, bindPictureMenu, ensureImages, imageOfBox, isImageSelected, pictureAction, pictureUnderPoint, restoreImageSelection, selectImage, syncImageHandles } from "./images.js";
 import { bindMenu, hideMenu, showMenu } from "./menu.js";
-import { bindShapeBox, deleteShape, ensureShapes, hitBox, isSelectable, isShapeSelected, restoreShapeSelection, shapeOfBox, syncShapeBar, syncShapeHandles } from "./shapes.js";
+import { bindShapeBox, deleteShape, ensureShapes, hitBox, isSelectable, isShapeSelected, restoreShapeSelection, selectShape, shapeOfBox, syncShapeBar, syncShapeHandles } from "./shapes.js";
 import { deleteGroup, groupActive, groupHas, groupSingle, pictureMember, restoreGroup, shapeMember, startGroupDrag } from "./group.js";
 import { hideStyleBar, showStyleBar } from "./stylebar.js";
 import { applyOps, queueWrite, sendOps, writesBusy } from "./tools.js";
@@ -24,6 +24,7 @@ let layerRun = 0;
 let movingGhosts = [];
 const lineBoxes = new WeakMap();
 let marqueeLines = [];
+let marqueeObjects = { images: [], shapes: [] };
 let marqueeBound = false;
 
 export async function drawTextLayer() {
@@ -71,7 +72,7 @@ export async function drawTextLayer() {
     bindLineBox(box, ln, lines);
     layer.appendChild(box);
   });
-  bindMarquee(layer, lines);
+  bindMarquee(layer, lines, images, shapes.shapes);
   restoreSelection(lines);
   restoreImageSelection(images);
   if (state.tool === "select") {
@@ -388,8 +389,11 @@ export function startGroupMove(e, pressed) {
   window.addEventListener("pointerup", onUp);
 }
 
-export function bindMarquee(layer, lines) {
+const memberKey = (m) => (m.kind === "picture" ? `p${m.xref}` : `s${m.shapeKind}${m.rect.join(",")}`);
+
+export function bindMarquee(layer, lines, images, shapes) {
   marqueeLines = lines;
+  marqueeObjects = { images, shapes: shapes.filter(isSelectable) };
   if (marqueeBound) return;
   marqueeBound = true;
   layer.addEventListener("pointerdown", (e) => {
@@ -436,9 +440,24 @@ export function bindMarquee(layer, lines) {
         const bottom = Math.min(ln.bbox[3], rect[3]);
         return xOverlap && bottom - top > 0.5 * (ln.bbox[3] - ln.bbox[1]);
       });
+      const inside = (b) => (b[0] + b[2]) / 2 >= rect[0] && (b[0] + b[2]) / 2 <= rect[2] && (b[1] + b[3]) / 2 >= rect[1] && (b[1] + b[3]) / 2 <= rect[3];
+      const pics = marqueeObjects.images.filter((img) => inside(img.bbox));
+      const shs = marqueeObjects.shapes.filter((sh) => inside(sh.rect));
       const items = keep.concat(hit.filter((ln) => !keep.some((k) => sameLine(k, ln))));
-      if (items.length) setSelection(items, hit[0] || keep[keep.length - 1], modified);
-      else clearSelection();
+      const others = [...pics.map(pictureMember), ...shs.map(shapeMember)];
+      const kept = modified ? state.group.slice() : [];
+      if (!items.length && !kept.length && others.length === 1) {
+        if (pics.length) selectImage(pics[0]);
+        else selectShape(shs[0]);
+        return;
+      }
+      if (items.length || others.length) {
+        setSelection(items, hit[0] || keep[keep.length - 1], modified);
+        const seen = new Set(kept.map(memberKey));
+        state.group = kept.concat(others.filter((m) => !seen.has(memberKey(m))));
+        syncSelectionDom();
+        showStyleBar();
+      } else clearSelection();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -449,8 +468,6 @@ export function shiftBox(b, dx, dy) {
   return [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy];
 }
 
-// A drag moves its lines once, on drop. Arrow keys add up an offset while the key is
-// held and move the lines when the keys go quiet, so a held key is one move and one undo step.
 const NUDGE_IDLE_MS = 200;
 const ARROW_DIRS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 let nudge = null; // { items, page, dx, dy, ghosts, timer }

@@ -491,3 +491,29 @@ def test_layer_ellipse_to_front(server, tmp_path):
     ]})
     assert status == 200
     assert kind_rect(server.base, doc, "ellipse") is not None
+
+
+def test_reshape_onto_same_spot_keeps_lines(server, tmp_path):
+    doc = doc_id_of(server.base, make_pdf(tmp_path / "shapes.pdf"))
+    call(server.base, "POST", f"/api/docs/{doc}/ops", {"ops": [
+        {"type": "add_shape", "page": 0, "kind": "line", "points": [[[50, 260], [150, 260]]], "stroke": [0, 0, 0], "fill": None, "width": 2},
+        {"type": "add_shape", "page": 0, "kind": "line", "points": [[[50, 280], [150, 280]]], "stroke": [0, 0, 0], "fill": None, "width": 2},
+    ]})
+    status, body = call(server.base, "POST", f"/api/docs/{doc}/ops", {"ops": [
+        {"type": "reshape_shape", "page": 0, "kind": "line", "rect": [50, 280, 150, 280], "points": [[[50, 260], [150, 260]]]}]})
+    assert status == 200, body
+    lines = [s for s in shapes_of(server.base, doc)["shapes"] if s["kind"] == "line" and s["rect"][1] > 200]
+    assert [s["rect"] for s in lines] == [[50.0, 260.0, 150.0, 260.0], [50.0, 260.0, 150.0, 260.0]]
+
+
+def test_add_shape_on_blank_page(server, tmp_path):
+    path = tmp_path / "blank.pdf"
+    doc_ = pymupdf.open()
+    doc_.new_page(width=300, height=200)
+    doc_.save(path)
+    doc_.close()
+    doc = doc_id_of(server.base, path)
+    status, body = call(server.base, "POST", f"/api/docs/{doc}/ops", {"ops": [
+        {"type": "add_shape", "page": 0, "kind": "rect", "dest": [10, 10, 60, 40], "stroke": [0, 0, 0], "fill": None, "width": 1.5}]})
+    assert status == 200, body
+    assert [s["kind"] for s in shapes_of(server.base, doc)["shapes"]] == ["rect"]

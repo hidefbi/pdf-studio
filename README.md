@@ -31,7 +31,7 @@ It started as a way to fix a few lines in a PDF without paying for a big suite. 
 - Right-click a line or box, or select it and press Delete, to remove it.
 - Right-click a line or box to bring it forward or send it back. Pictures and text keep their own layers.
 - Use the Shapes button to draw a line, arrow, rectangle, ellipse, or triangle. Hold Shift to keep lines at 45 degrees and shapes even.
-- Shift-click pictures, lines, and boxes to pick them together with text. The bar then shows align buttons for left, center, right, top, middle, bottom, and baseline. Delete removes the whole pick, and dragging any part of it moves the whole pick.
+- Shift-click pictures, lines, and boxes to pick them together with text, or drag a box over them. The bar then shows align buttons for left, center, right, top, middle, bottom, and baseline. Delete removes the whole pick, and dragging any part of it moves the whole pick.
 - Copy and paste lines, boxes, and pictures with Ctrl+C and Ctrl+V. Right-click empty space to paste. Copies also go to the system clipboard as PNG.
 
 **Pictures and marks**
