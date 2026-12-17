@@ -104,21 +104,32 @@
           <div id="textlayer"></div>
           <div id="style-bar" class="style-bar" hidden>
             <span class="style-count" hidden></span>
-            <button type="button" data-act="smaller" data-i18n-title="style_smaller">A&minus;</button>
-            <span class="style-size" aria-live="polite"></span>
-            <span class="style-mixed" data-i18n="size_mixed" hidden>mixed</span>
-            <button type="button" data-act="larger" data-i18n-title="style_larger">A+</button>
-            <span class="style-sep"></span>
-            <button type="button" data-act="bold" class="fmt-bold" data-i18n-title="style_bold">B</button>
-            <button type="button" data-act="italic" class="fmt-italic" data-i18n-title="style_italic">I</button>
-            <button type="button" data-act="underline" class="fmt-underline" data-i18n-title="style_underline">U</button>
-            <span class="style-sep"></span>
-            <button type="button" data-act="align-left" data-align="left" data-i18n-title="style_align_left"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M2 6.5h8M2 10h12M2 13.5h7"/></svg></button>
-            <button type="button" data-act="align-center" data-align="center" data-i18n-title="style_align_center"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M4.5 6.5h7M2 10h12M4.5 13.5h7"/></svg></button>
-            <button type="button" data-act="align-right" data-align="right" data-i18n-title="style_align_right"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M6 6.5h8M2 10h12M7 13.5h7"/></svg></button>
-            <span class="style-sep"></span>
-            <button type="button" data-act="row-baseline" data-i18n-title="style_row_baseline"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M4.5 13.5V9M8 13.5V5M11.5 13.5V7.5"/></svg></button>
-            <button type="button" data-act="edit-selection" data-i18n-title="style_edit_selection"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg></button>
+            <span class="obj-align">
+              <button type="button" data-objalign="left" data-i18n-title="obj_align_left"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2v12M5 4h8M5 8h5M5 12h7"/></svg></button>
+              <button type="button" data-objalign="hcenter" data-i18n-title="obj_align_hcenter"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M4 4h8M5.5 8h5M4.5 12h7"/></svg></button>
+              <button type="button" data-objalign="right" data-i18n-title="obj_align_right"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2v12M3 4h8M6 8h5M4 12h7"/></svg></button>
+              <span class="style-sep"></span>
+              <button type="button" data-objalign="top" data-i18n-title="obj_align_top"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12M4 5v8M8 5v5M12 5v7"/></svg></button>
+              <button type="button" data-objalign="vmiddle" data-i18n-title="obj_align_vmiddle"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M4 4v8M8 5.5v5M12 4.5v7"/></svg></button>
+              <button type="button" data-objalign="bottom" data-i18n-title="obj_align_bottom"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14h12M4 3v8M8 6v5M12 4v7"/></svg></button>
+              <span class="style-sep"></span>
+              <button type="button" data-objalign="baseline" data-i18n-title="obj_align_baseline"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M4.5 13.5V9M8 13.5V5M11.5 13.5V7.5"/></svg></button>
+            </span>
+            <button type="button" class="txt" data-act="smaller" data-i18n-title="style_smaller">A&minus;</button>
+            <span class="style-size txt" aria-live="polite"></span>
+            <span class="style-mixed txt" data-i18n="size_mixed" hidden>mixed</span>
+            <button type="button" class="txt" data-act="larger" data-i18n-title="style_larger">A+</button>
+            <span class="style-sep txt"></span>
+            <button type="button" data-act="bold" class="fmt-bold txt" data-i18n-title="style_bold">B</button>
+            <button type="button" data-act="italic" class="fmt-italic txt" data-i18n-title="style_italic">I</button>
+            <button type="button" data-act="underline" class="fmt-underline txt" data-i18n-title="style_underline">U</button>
+            <span class="style-sep txt"></span>
+            <button type="button" class="txt" data-act="align-left" data-align="left" data-i18n-title="style_align_left"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M2 6.5h8M2 10h12M2 13.5h7"/></svg></button>
+            <button type="button" class="txt" data-act="align-center" data-align="center" data-i18n-title="style_align_center"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M4.5 6.5h7M2 10h12M4.5 13.5h7"/></svg></button>
+            <button type="button" class="txt" data-act="align-right" data-align="right" data-i18n-title="style_align_right"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M6 6.5h8M2 10h12M7 13.5h7"/></svg></button>
+            <span class="style-sep txt"></span>
+            <button type="button" class="txt" data-act="row-baseline" data-i18n-title="style_row_baseline"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M4.5 13.5V9M8 13.5V5M11.5 13.5V7.5"/></svg></button>
+            <button type="button" class="txt" data-act="edit-selection" data-i18n-title="style_edit_selection"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg></button>
           </div>
           <div id="shape-bar" class="style-bar shape-bar" hidden>
             <label class="shape-field"><input id="shape-stroke-on" type="checkbox" checked><span data-i18n="shape_stroke">Stroke</span><input id="shape-stroke" type="color" value="#000000"></label>

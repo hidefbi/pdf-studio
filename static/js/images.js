@@ -6,6 +6,7 @@ import { runAction } from "./files.js";
 import { placeBox } from "./editor.js";
 import { SELECT_SLOP, shiftBox, syncSelectionDom } from "./selection.js";
 import { hideStyleBar } from "./stylebar.js";
+import { pickMember, pictureMember } from "./group.js";
 
 export async function ensureImages() {
   const key = `${state.docId}:${state.page}:${state.info.version}`;
@@ -51,6 +52,7 @@ export function restoreImageSelection(images) {
 }
 
 export function selectImage(img) {
+  state.group = [];
   state.selected = null;
   state.shapeSel = null;
   state.imageSel = { page: state.page, xref: img.xref, bbox: img.bbox };
@@ -64,6 +66,10 @@ export function bindImageBox(box, img) {
     if (e.button !== 0 || state.tool !== "select") return;
     e.preventDefault();
     hideMenu();
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      pickMember(pictureMember(img));
+      return;
+    }
     selectImage(img);
     startImageMove(e, img);
   });

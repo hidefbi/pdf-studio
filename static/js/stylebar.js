@@ -2,6 +2,7 @@ import { $, endEdit, hexToRgb, state, t, toast } from "./core.js";
 import { fontKey, hasEditSelection, isCustomFont, openSelectionEditor, toggleSelectionBold } from "./editor.js";
 import { runAction } from "./files.js";
 import { rowBaseline, fitsPage } from "./arrange.js";
+import { alignGroup, groupActive, groupMembers } from "./group.js";
 import { alignOf, isBoldLine, isItalicFont, placeLines, sameLine, selectedItems, selectionAlign, sizesMixed, unionBox } from "./selection.js";
 import { setSizeInput } from "./toolbar.js";
 import { applyOps } from "./tools.js";
@@ -11,10 +12,15 @@ export function showStyleBar() {
   const bar = $("#style-bar");
   const items = selectedItems();
   const usable = state.tool === "select" || state.tool === "replace";
-  if (!usable || !items.length) {
+  if (!usable || (!items.length && !groupActive())) {
     hideStyleBar();
     return;
   }
+  if (groupActive()) {
+    showGroupBar(bar);
+    return;
+  }
+  bar.classList.remove("group-mode");
   bar.hidden = false;
   const every = (fn) => items.every(fn);
   bar.querySelector('[data-act="bold"]').classList.toggle("active", every((ln) => isBoldLine(ln)));
@@ -41,7 +47,20 @@ export function showStyleBar() {
   bar.querySelector(".style-mixed").hidden = !sizesMixed(items);
   setSizeInput(size);
 
-  const box = unionBox(items);
+  placeStyleBar(bar, unionBox(items));
+}
+
+function showGroupBar(bar) {
+  const members = groupMembers();
+  bar.hidden = false;
+  bar.classList.add("group-mode");
+  const count = bar.querySelector(".style-count");
+  count.hidden = false;
+  count.textContent = t("selected_lines", { n: members.length });
+  placeStyleBar(bar, unionBox(members));
+}
+
+function placeStyleBar(bar, box) {
   const s = scaleFactor();
   const h = bar.offsetHeight || 38;
   const w = bar.offsetWidth || 360;
@@ -144,6 +163,8 @@ export function bindStyleBar() {
   const bar = $("#style-bar");
   bar.addEventListener("mousedown", (e) => e.preventDefault());
   bar.addEventListener("click", (e) => {
+    const obj = e.target.closest("button[data-objalign]");
+    if (obj) return alignGroup(obj.dataset.objalign);
     const btn = e.target.closest("button[data-act]");
     if (btn) applyStyle(btn.dataset.act);
   });

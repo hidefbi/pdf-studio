@@ -31,6 +31,7 @@ It started as a way to fix a few lines in a PDF without paying for a big suite. 
 - Right-click a line or box, or select it and press Delete, to remove it.
 - Right-click a line or box to bring it forward or send it back. Pictures and text keep their own layers.
 - Use the Shapes button to draw a line, arrow, rectangle, ellipse, or triangle. Hold Shift to keep lines at 45 degrees and shapes even.
+- Shift-click pictures, lines, and boxes to pick them together with text. The bar then shows align buttons for left, center, right, top, middle, bottom, and baseline. Delete removes the whole pick.
 - Copy and paste lines, boxes, and pictures with Ctrl+C and Ctrl+V. Right-click empty space to paste. Copies also go to the system clipboard as PNG.
 
 **Pictures and marks**
@@ -144,6 +145,7 @@ Then run the tests.
 - Changing or moving a line works on simple fonts and two-byte fonts with Identity-H or UTF-16 encoding. Text inside form objects, Type 3 fonts and other encodings can't be changed that way. The app refuses those edits and leaves the page as it was.
 - Lines and boxes that are clipped or blended can't be changed, and on a rotated page none of them can.
 - Arrows, ellipses, and triangles from other apps may show up as plain drawings. The ones made here work fully.
+- Arrow keys and copy or cut don't work on a mixed pick yet.
 - Redaction removes a drawing only when the area covers all of it. A drawing that crosses the edge of the area stays in the file and shows outside the area. If that matters, remove it with another tool first.
 - When a PDF is imported, its JavaScript and launch actions are removed. Links and attachments are kept. Files added before this change keep their scripts.
 

@@ -273,3 +273,6 @@ input[type="color"] { width: 36px; height: 30px; border: 1px solid var(--line); 
 .shape-pop[hidden] { display: none; }
 .shape-pop button { text-align: left; border: 0; border-radius: 5px; padding: 7px 10px; background: transparent; }
 .shape-pop button:hover { background: rgba(0,0,0,.06); }
+.obj-align { display: none; align-items: center; gap: 2px; }
+.style-bar.group-mode .obj-align { display: inline-flex; }
+.style-bar.group-mode .txt { display: none !important; }

@@ -5,6 +5,7 @@ import { runAction } from "./files.js";
 import { bindImageBox, bindPictureMenu, ensureImages, imageOfBox, isImageSelected, pictureAction, pictureUnderPoint, restoreImageSelection, selectImage, syncImageHandles } from "./images.js";
 import { bindMenu, hideMenu, showMenu } from "./menu.js";
 import { bindShapeBox, deleteShape, ensureShapes, hitBox, isSelectable, isShapeSelected, restoreShapeSelection, shapeOfBox, syncShapeBar, syncShapeHandles } from "./shapes.js";
+import { deleteGroup, groupActive, groupHas, groupSingle, pictureMember, shapeMember } from "./group.js";
 import { hideStyleBar, showStyleBar } from "./stylebar.js";
 import { applyOps, queueWrite, sendOps, writesBusy } from "./tools.js";
 import { scaleFactor } from "./view.js";
@@ -157,10 +158,13 @@ export function sizesMixed(items) {
   return new Set(items.map((ln) => roundedSize(ln.size))).size > 1;
 }
 
-export function setSelection(items, anchor) {
+export function setSelection(items, anchor, keep = false) {
   flushNudge();
-  state.imageSel = null;
-  state.shapeSel = null;
+  if (!keep) {
+    state.group = [];
+    state.imageSel = null;
+    state.shapeSel = null;
+  }
   state.selected = {
     page: state.page,
     items,
@@ -191,6 +195,7 @@ export function bindTextMenu() {
 
 export function clearSelection() {
   flushNudge();
+  state.group = [];
   state.selected = null;
   state.imageSel = null;
   state.shapeSel = null;
@@ -201,26 +206,29 @@ export function clearSelection() {
 export function syncSelectionDom() {
   document.querySelectorAll(".tl-box").forEach((el) => el.classList.toggle("selected", isSelected(lineBoxes.get(el))));
   document.querySelectorAll(".img-box").forEach((el) => {
-    const on = isImageSelected(imageOfBox(el));
-    el.classList.toggle("selected", on);
+    const img = imageOfBox(el);
+    const on = isImageSelected(img);
+    el.classList.toggle("selected", on || groupHas(pictureMember(img)));
     syncImageHandles(el, on);
   });
   document.querySelectorAll(".shape-box").forEach((el) => {
-    const on = isShapeSelected(shapeOfBox(el));
-    el.classList.toggle("selected", on);
+    const shape = shapeOfBox(el);
+    const on = isShapeSelected(shape);
+    el.classList.toggle("selected", on || groupHas(shapeMember(shape)));
     syncShapeHandles(el, on);
   });
   syncShapeBar();
 }
 
 export function extendSelection(lines, ln, range, toggle) {
+  groupSingle();
   const sel = state.selected && state.selected.page === state.page ? state.selected : null;
   const anchor = sel && sel.anchor;
   if (range && anchor) {
     const a = lines.findIndex((l) => sameLine(l, anchor));
     const b = lines.indexOf(ln);
     if (a >= 0 && b >= 0) {
-      setSelection(lines.slice(Math.min(a, b), Math.max(a, b) + 1), anchor);
+      setSelection(lines.slice(Math.min(a, b), Math.max(a, b) + 1), anchor, true);
       return;
     }
   }
@@ -228,13 +236,13 @@ export function extendSelection(lines, ln, range, toggle) {
     const items = selectedItems();
     if (items.some((item) => sameLine(item, ln))) {
       const rest = items.filter((item) => !sameLine(item, ln));
-      setSelection(rest, rest[rest.length - 1] || null);
+      setSelection(rest, rest[rest.length - 1] || null, true);
     } else {
-      setSelection([...items, ln], ln);
+      setSelection([...items, ln], ln, true);
     }
     return;
   }
-  selectOnly(ln);
+  setSelection([...selectedItems().filter((item) => !sameLine(item, ln)), ln], ln, true);
 }
 
 export function nearestLine(lines, bbox, used) {
@@ -295,7 +303,7 @@ export function bindLineBox(box, ln, lines) {
     }
     if (state.tool !== "select") return; // replace tool: the click handler opens the state.editor
     e.preventDefault();
-    if (!isSelected(ln)) selectOnly(ln);
+    if (!isSelected(ln) || groupActive()) selectOnly(ln);
     startGroupMove(e, ln);
   });
   box.addEventListener("click", (e) => {
@@ -377,7 +385,8 @@ export function bindMarquee(layer, lines) {
     const origin = layer.getBoundingClientRect();
     const x0 = e.clientX - origin.left;
     const y0 = e.clientY - origin.top;
-    const keep = e.shiftKey || e.metaKey || e.ctrlKey ? selectedItems().slice() : [];
+    const modified = e.shiftKey || e.metaKey || e.ctrlKey;
+    const keep = modified ? selectedItems().slice() : [];
     const mark = document.createElement("div");
     mark.className = "tl-marquee";
     layer.append(mark);
@@ -414,7 +423,7 @@ export function bindMarquee(layer, lines) {
         return xOverlap && bottom - top > 0.5 * (ln.bbox[3] - ln.bbox[1]);
       });
       const items = keep.concat(hit.filter((ln) => !keep.some((k) => sameLine(k, ln))));
-      if (items.length) setSelection(items, hit[0] || keep[keep.length - 1]);
+      if (items.length) setSelection(items, hit[0] || keep[keep.length - 1], modified);
       else clearSelection();
     };
     window.addEventListener("pointermove", onMove);
@@ -537,8 +546,12 @@ export function takeNudgeOps() {
 export function arrowNudge(e) {
   const dir = ARROW_DIRS[e.key];
   if (!dir || e.ctrlKey || e.metaKey || e.altKey) return false;
-  if (state.editor || !selectedItems().length) return false;
   if (state.tool !== "select" && state.tool !== "replace") return false;
+  if (groupActive() && !state.editor) {
+    e.preventDefault();
+    return true;
+  }
+  if (state.editor || !selectedItems().length) return false;
   e.preventDefault();
   if (!nudge) startNudge();
   const step = e.shiftKey ? 10 : 1;
@@ -561,6 +574,11 @@ export function bindSelectionKeys() {
   document.addEventListener("pointermove", (e) => { state.pointer = [e.clientX, e.clientY]; });
   document.addEventListener("keydown", (e) => {
     const typing = e.target && (e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName));
+    if ((e.key === "Delete" || e.key === "Backspace") && groupActive() && !state.editor && !typing && state.tool === "select") {
+      e.preventDefault();
+      deleteGroup();
+      return;
+    }
     if ((e.key === "Delete" || e.key === "Backspace") && state.imageSel && !state.editor && !typing && state.tool === "select") {
       e.preventDefault();
       pictureAction("delete");
@@ -595,7 +613,7 @@ export function bindSelectionKeys() {
     }
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !state.editor && !editable && state.info) {
       const key = e.key.toLowerCase();
-      if ((key === "c" || key === "x") && (selectedItems().length || state.imageSel || state.shapeSel)) {
+      if ((key === "c" || key === "x") && !groupActive() && (selectedItems().length || state.imageSel || state.shapeSel)) {
         e.preventDefault();
         copyAny(key === "x");
       }

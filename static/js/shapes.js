@@ -1,6 +1,7 @@
 import { $, getJson, hexToRgb, state, t, toast } from "./core.js";
 import { scaleFactor } from "./view.js";
 import { applyOps, setTool } from "./tools.js";
+import { pickMember, shapeMember } from "./group.js";
 import { runAction } from "./files.js";
 import { placeBox } from "./editor.js";
 import { sameBox } from "./images.js";
@@ -141,6 +142,7 @@ function geometryOf(shape) {
 
 export function selectShape(shape) {
   flushShapeNudge();
+  state.group = [];
   state.selected = null;
   state.imageSel = null;
   state.shapeSel = { page: state.page, kind: shape.kind, rect: shape.rect, points: shape.points || null };
@@ -154,6 +156,10 @@ export function bindShapeBox(box, shape) {
     if (e.button !== 0 || state.tool !== "select") return;
     e.preventDefault();
     hideMenu();
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      pickMember(shapeMember(shape));
+      return;
+    }
     selectShape(shape);
     startShapeDrag(e, shape, "move");
   });
