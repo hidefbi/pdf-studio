@@ -1,3 +1,4 @@
+# Copyright (C) 2026 hidefbi
 from __future__ import annotations
 
 import re
@@ -20,6 +21,8 @@ ESCAPES = {ord("n"): 10, ord("r"): 13, ord("t"): 9, ord("b"): 8, ord("f"): 12,
 SPACE = frozenset(b" \t\r\n\f\x00")
 DELIMS = frozenset(b"()<>[]{}/%")
 NUMBER = re.compile(rb"[+-]?(?:\d+\.?\d*|\.\d+)")
+SPACE_RUN = re.compile(rb"[ \t\r\n\f\x00]+")
+WORD_RUN = re.compile(rb"[^ \t\r\n\f\x00()<>\[\]{}/%]*")
 INLINE_ID = re.compile(rb"\sID(?=\s)")
 INLINE_EI = re.compile(rb"\sEI(?=\s|$)")
 
@@ -98,7 +101,7 @@ def _lex(data: bytes):
     while i < n:
         c = data[i]
         if c in SPACE:
-            i += 1
+            i = SPACE_RUN.match(data, i).end()
         elif c == 0x25:
             while i < n and data[i] not in b"\r\n":
                 i += 1
@@ -131,18 +134,14 @@ def _lex(data: bytes):
             i += 1
         elif c == 0x2F:
             start = i
-            j = i + 1
-            while j < n and data[j] not in SPACE and data[j] not in DELIMS:
-                j += 1
+            j = WORD_RUN.match(data, i + 1).end()
             yield _Tok("name", data[i + 1:j], start, j)
             i = j
         elif c in DELIMS:
             _refuse()
         else:
             start = i
-            j = i
-            while j < n and data[j] not in SPACE and data[j] not in DELIMS:
-                j += 1
+            j = WORD_RUN.match(data, i).end()
             word = data[i:j]
             i = j
             if NUMBER.fullmatch(word):

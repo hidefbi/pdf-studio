@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, PASTE_OFFSET, api, hexToRgb, state, t, toast } from "./core.js";
 import { toPdf } from "./view.js";
 import { applyOps } from "./tools.js";

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, getJson, t } from "./core.js";
 
 const COPY_RESET_MS = 1500;

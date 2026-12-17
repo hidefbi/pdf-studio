@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, PALETTE, SIZE_STEPS, state, endEdit } from "./core.js";
 import { scaleFactor } from "./view.js";
 

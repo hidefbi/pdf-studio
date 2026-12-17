@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, api, showError, t, toast } from "./core.js";
 
 export async function runAction(fn) {

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { hideMenu, showMenu } from "./menu.js";
 import { $, api, getJson, state } from "./core.js";
 import { scaleFactor } from "./view.js";
@@ -6,7 +7,7 @@ import { runAction } from "./files.js";
 import { placeBox } from "./editor.js";
 import { SELECT_SLOP, shiftBox, syncSelectionDom } from "./selection.js";
 import { hideStyleBar } from "./stylebar.js";
-import { pickMember, pictureMember } from "./group.js";
+import { groupHas, pickMember, pictureMember, startGroupDrag } from "./group.js";
 
 export async function ensureImages() {
   const key = `${state.docId}:${state.page}:${state.info.version}`;
@@ -68,6 +69,10 @@ export function bindImageBox(box, img) {
     hideMenu();
     if (e.shiftKey || e.metaKey || e.ctrlKey) {
       pickMember(pictureMember(img));
+      return;
+    }
+    if (groupHas(pictureMember(img))) {
+      startGroupDrag(e);
       return;
     }
     selectImage(img);

@@ -1,3 +1,4 @@
+# Copyright (C) 2026 hidefbi
 import json
 import re
 from pathlib import Path

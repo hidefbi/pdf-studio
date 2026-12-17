@@ -1,7 +1,8 @@
+// Copyright (C) 2026 hidefbi
 import { $, getJson, hexToRgb, state, t, toast } from "./core.js";
 import { scaleFactor } from "./view.js";
 import { applyOps, setTool } from "./tools.js";
-import { pickMember, shapeMember } from "./group.js";
+import { groupHas, pickMember, shapeMember, startGroupDrag } from "./group.js";
 import { runAction } from "./files.js";
 import { placeBox } from "./editor.js";
 import { sameBox } from "./images.js";
@@ -158,6 +159,10 @@ export function bindShapeBox(box, shape) {
     hideMenu();
     if (e.shiftKey || e.metaKey || e.ctrlKey) {
       pickMember(shapeMember(shape));
+      return;
+    }
+    if (groupHas(shapeMember(shape))) {
+      startGroupDrag(e);
       return;
     }
     selectShape(shape);

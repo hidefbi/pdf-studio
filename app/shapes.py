@@ -20,11 +20,13 @@ IDENT = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 NUM = re.compile(rb"[-+]?(?:\d+\.?\d*|\.\d+)$")
 NUMS = re.compile(r"-?\d*\.?\d+")
 WORD = re.compile(rb"[^ \t\r\n\f\x00()<>\[\]{}/%]*")
+SPACE_RUN = re.compile(rb"[ \t\r\n\f\x00]+")
 STR = re.compile(rb"\((?:[^\\()]|\\.)*\)")
 
 
-def drawings(page: pymupdf.Page):
-    return [d for d in page.get_drawings(extended=True) if d["type"] in ("f", "s", "fs")]
+def drawings(page: pymupdf.Page, ext=None):
+    ext = page.get_drawings(extended=True) if ext is None else ext
+    return [d for d in ext if d["type"] in ("f", "s", "fs")]
 
 
 def axis_quad(d: dict) -> bool:
@@ -98,11 +100,11 @@ def _blended(d: dict) -> bool:
     return d.get("blendmode") not in (None, "Normal") or d.get("opacity") not in (None, 1.0)
 
 
-def locked(page: pymupdf.Page) -> set:
+def locked(page: pymupdf.Page, ext=None) -> set:
     if page.rotation % 360:
-        return {d["seqno"] for d in drawings(page)}
+        return {d["seqno"] for d in drawings(page, ext)}
     stack, out = [], set()
-    for d in page.get_drawings(extended=True):
+    for d in page.get_drawings(extended=True) if ext is None else ext:
         level = d.get("level", 0)
         if d["type"] == "clip":
             scissor = d.get("scissor")
@@ -120,7 +122,7 @@ def tokens(data: bytes):
     while i < n:
         c = data[i:i + 1]
         if c in SPACE:
-            i += 1
+            i = SPACE_RUN.match(data, i).end()
         elif c == b"%":
             while i < n and data[i:i + 1] not in (b"\r", b"\n"):
                 i += 1
@@ -266,12 +268,12 @@ def _lookup(index, rect):
             if all(abs(a - b) < SAME_PT for a, b in zip(r, rect))]
 
 
-def owners(page: pymupdf.Page) -> dict:
+def owners(page: pymupdf.Page, ext=None) -> dict:
     events = paint_events(page)
     if events is None:
         return {}
     ev_index = _index([(e["rect"], e) for e in events])
-    drawn = drawings(page)
+    drawn = drawings(page, ext)
     dr_index = _index([(tuple(d["rect"]), d) for d in drawn])
     out = {}
     for d in drawn:
@@ -291,8 +293,9 @@ def owners(page: pymupdf.Page) -> dict:
 
 
 def shapes_of(page: pymupdf.Page):
-    out, clipped, lock, own = [], False, locked(page), owners(page)
-    for d in drawings(page):
+    ext = page.get_drawings(extended=True)
+    out, clipped, lock, own = [], False, locked(page, ext), owners(page, ext)
+    for d in drawings(page, ext):
         if d["seqno"] in own and own[d["seqno"]]["style"] is None:
             continue
         kind = base_kind(d)
@@ -313,8 +316,9 @@ def shapes_of(page: pymupdf.Page):
 
 
 def find(page: pymupdf.Page, kind: str, rect):
-    lock, own = locked(page), owners(page)
-    for d in drawings(page):
+    ext = page.get_drawings(extended=True)
+    lock, own = locked(page, ext), owners(page, ext)
+    for d in drawings(page, ext):
         if d["seqno"] in own and own[d["seqno"]]["style"] is None:
             continue
         if base_kind(d) == kind and all(abs(a - b) < SAME_PT for a, b in zip(d["rect"], rect)):

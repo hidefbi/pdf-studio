@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (C) 2026 hidefbi
 # No log and no output on purpose: the server exits when the last page closes.
 cd "$(dirname "$0")" || exit 1
 

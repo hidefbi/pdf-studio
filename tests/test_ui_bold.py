@@ -1,3 +1,4 @@
+# Copyright (C) 2026 hidefbi
 from __future__ import annotations
 
 from support import fonts_with, open_file, saved_pdf

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { DOC_KEY, LANG_KEY, setLocale, showError, state } from "./core.js";
 import { openDoc, renderAll, scaleFactor } from "./view.js";
 import { setTool } from "./tools.js";

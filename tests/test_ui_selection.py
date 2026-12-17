@@ -1,3 +1,4 @@
+# Copyright (C) 2026 hidefbi
 from __future__ import annotations
 
 from collections import OrderedDict

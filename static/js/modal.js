@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 
 const FOCUSABLE = [
   "button:not([disabled])",

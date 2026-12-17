@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, api, errorText, getJson, state, t, toast } from "./core.js";
 import { renderAll } from "./view.js";
 import { download, runAction } from "./files.js";

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, DOC_KEY, api, endEdit, getJson, pendingEdit, postJson, readAsDataUrl, setLocale, state, t, toast } from "./core.js";
 import { closeReadonlyDialog, exportReadonly, openReadonlyDialog } from "./dialogs.js";
 import { onPagePress } from "./editor.js";

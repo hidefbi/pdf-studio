@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, API_HEADERS, CLIENT_KEY, HEARTBEAT_MS, api, state, endEdit } from "./core.js";
 import { takeNudgeOps } from "./selection.js";
 

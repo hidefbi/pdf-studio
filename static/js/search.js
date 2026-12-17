@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, api, getJson, state, t } from "./core.js";
 import { renderPage } from "./view.js";
 

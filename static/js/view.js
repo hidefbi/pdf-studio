@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, DOC_KEY, api, getJson, showError, state, t, toast } from "./core.js";
 import { restoreScroll } from "./events.js";
 import { drawTextLayer, clearSelection } from "./selection.js";

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { renderPageLabel } from "./view.js";
 import { renderFontSelect } from "./fonts.js";
 

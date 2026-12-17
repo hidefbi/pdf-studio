@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (C) 2026 hidefbi
 # Optional: adds text recognition (OCR) for scanned pages.
 cd "$(dirname "$0")" || exit 1
 

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { AUTO_LINE_HEIGHT } from "./spacing.js";
 
 export function rowBaseline(items) {

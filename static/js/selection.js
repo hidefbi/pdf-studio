@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { bindClipMenu, copyAny, onPasteEvent } from "./clipboard.js";
 import { $, api, getJson, hexToRgb, showError, state } from "./core.js";
 import { openLineEditor, placeBox } from "./editor.js";
@@ -5,7 +6,7 @@ import { runAction } from "./files.js";
 import { bindImageBox, bindPictureMenu, ensureImages, imageOfBox, isImageSelected, pictureAction, pictureUnderPoint, restoreImageSelection, selectImage, syncImageHandles } from "./images.js";
 import { bindMenu, hideMenu, showMenu } from "./menu.js";
 import { bindShapeBox, deleteShape, ensureShapes, hitBox, isSelectable, isShapeSelected, restoreShapeSelection, shapeOfBox, syncShapeBar, syncShapeHandles } from "./shapes.js";
-import { deleteGroup, groupActive, groupHas, groupSingle, pictureMember, shapeMember } from "./group.js";
+import { deleteGroup, groupActive, groupHas, groupSingle, pictureMember, restoreGroup, shapeMember, startGroupDrag } from "./group.js";
 import { hideStyleBar, showStyleBar } from "./stylebar.js";
 import { applyOps, queueWrite, sendOps, writesBusy } from "./tools.js";
 import { scaleFactor } from "./view.js";
@@ -38,9 +39,11 @@ export async function drawTextLayer() {
   const img = $("#page-img");
   layer.style.width = `${img.clientWidth}px`;
   layer.style.height = `${img.clientHeight}px`;
-  const lines = await ensureLines();
-  const images = await ensureImages();
-  const shapes = state.tool === "select" ? await ensureShapes() : { shapes: [] };
+  const [lines, images, shapes] = await Promise.all([
+    ensureLines(),
+    ensureImages(),
+    state.tool === "select" ? ensureShapes() : { shapes: [] },
+  ]);
   if (run !== layerRun || (state.tool !== "replace" && state.tool !== "select")) return;
   layer.replaceChildren();
   if (state.tool === "select") {
@@ -71,7 +74,10 @@ export async function drawTextLayer() {
   bindMarquee(layer, lines);
   restoreSelection(lines);
   restoreImageSelection(images);
-  if (state.tool === "select") restoreShapeSelection(shapes.shapes);
+  if (state.tool === "select") {
+    restoreShapeSelection(shapes.shapes);
+    restoreGroup(images, shapes.shapes);
+  }
 }
 
 export const BOLD_NAME = /bold|black|heavy|semibold|demi/i;
@@ -303,6 +309,10 @@ export function bindLineBox(box, ln, lines) {
     }
     if (state.tool !== "select") return; // replace tool: the click handler opens the state.editor
     e.preventDefault();
+    if (groupActive() && isSelected(ln)) {
+      startGroupDrag(e);
+      return;
+    }
     if (!isSelected(ln) || groupActive()) selectOnly(ln);
     startGroupMove(e, ln);
   });
@@ -325,6 +335,11 @@ export function bindLineBox(box, ln, lines) {
   box.addEventListener("dblclick", () => {
     if (state.tool === "select" && !boxIsStale()) openLineEditor(ln);
   });
+}
+
+export function holdGhosts(list) {
+  movingGhosts = list;
+  setTimeout(() => { if (movingGhosts === list) clearGhosts(); }, 4000);
 }
 
 export function clearGhosts() {
@@ -361,8 +376,7 @@ export function startGroupMove(e, pressed) {
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
     if (Math.hypot(dx, dy) > SELECT_SLOP) {
-      movingGhosts = ghosts;
-      setTimeout(() => { if (movingGhosts === ghosts) clearGhosts(); }, 4000);
+      holdGhosts(ghosts);
       const s = scaleFactor();
       runAction(() => moveLines(items, dx * s, dy * s));
     } else {

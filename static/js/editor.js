@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, endEdit, hexToRgb, state, t, toast } from "./core.js";
 import { runAction } from "./files.js";
 import { moveOpsFor, alignOf, isBoldLine, selectOnly, unionBox } from "./selection.js";

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, api, getJson, showError, state, t, toast } from "./core.js";
 import { MAX_FONT_MB } from "./files.js";
 import { CJK_FONT } from "./editor.js";

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { t } from "./core.js";
 import { currentColor } from "./toolbar.js";
 import { SVG_NS } from "./view.js";

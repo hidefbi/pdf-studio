@@ -1,3 +1,4 @@
+// Copyright (C) 2026 hidefbi
 import { $, HIGHLIGHT_COLOR, api, hexToRgb, normRect, postJson, showError, state, t, toast, endEdit } from "./core.js";
 import { renderAll, scaleFactor, svgShape, toPdf } from "./view.js";
 import { scrollSnapshot } from "./events.js";
